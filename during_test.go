@@ -235,3 +235,41 @@ func TestWithin(t *testing.T) {
 		want(t, ok, x.ok)
 	}
 }
+
+// An editor may have opened the note before the import replaced it, and write a
+// moment later. Its words then go to the old file, which has no name any more.
+func TestWordsWrittenToTheReplacedFileAreNotLost(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("an open file is not replaced there")
+	}
+	a, b := "Chats/2026-01/2026-01-01 A.md", "Chats/2026-01/2026-01-01 B.md"
+	topic := "Topics/Archive topic Music.md"
+	for _, name := range []string{a, topic} {
+		v := newVault(t)
+		v.load(talk("a", "A", "2026-01-01 01:00", long), talk("b", "B", "2026-01-01 01:00", long), talk("g", "Guitar", "2026-01-01 01:00", long))
+		before := everything(t, v.dir)
+		v.o.Topics = nil // takes the note of the topic away
+		p := v.plan(talk("a", "A", "2026-01-01 01:00", long, "more"), talk("b", "B", "2026-01-01 01:00", long, "more"), talk("g", "Guitar", "2026-01-01 01:00", long))
+		f, err := os.OpenFile(filepath.Join(v.dir, "Life archive", name), os.O_APPEND|os.O_WRONLY, 0)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := importing(p, recordPath, func() { f.WriteString("typed just now\n") }); err == nil || !strings.Contains(err.Error(), filepath.Base(name)) {
+			t.Error(err)
+		}
+		f.WriteString("and more\n")
+		f.Close()
+		before["Life archive/"+name] += "typed just now\nand more\n"
+		want(t, everything(t, v.dir), before)
+		want(t, v.read(b), before["Life archive/"+b])
+	}
+}
+
+func TestAnImportThatWentWellKeepsNoSecondNameOfAFile(t *testing.T) {
+	v := newVault(t)
+	v.load(talk("a", "A", "2026-01-01 01:00", long))
+	v.load(talk("a", "A", "2026-01-01 01:00", long, "more"))
+	for n := range everything(t, v.dir) {
+		hasNot(t, n, held)
+	}
+}

@@ -25,6 +25,10 @@ const keepUndo = 5
 
 const unfinished = ".writing.tmp"
 
+// held is the end of a second name that a file keeps while an import replaces or
+// removes it. What an editor writes to the old file at that moment is not lost.
+const held = ".held"
+
 // part is the end of the name of a ZIP that is being written.
 const part = ".part"
 
@@ -332,6 +336,9 @@ func (p *Plan) begin(r *os.Root, each func(string) error) error {
 			}
 			// Somebody may have saved the note since the first look at it.
 			ready := still(r, c.Path, c.Old)
+			if c.Old != nil {
+				r.Link(c.Path, path.Join(undoDir, name, j.Files[i].Old+held)) // not every disk can do this
+			}
 			var err error
 			switch {
 			case c.From != nil:
@@ -346,6 +353,19 @@ func (p *Plan) begin(r *os.Root, each func(string) error) error {
 			}
 		}
 		at = len(p.Changes)
+		for i, c := range p.Changes {
+			if c.Old == nil {
+				continue
+			}
+			if late, here, err := get(r, path.Join(undoDir, name, j.Files[i].Old+held)); err == nil && here && late != *c.Old {
+				return &changedError{c.Path}
+			}
+		}
+		for _, s := range j.Files {
+			if s.Old != "" {
+				r.Remove(path.Join(undoDir, name, s.Old+held))
+			}
+		}
 		j.Finished = true
 		return writeJournal(r, name, j)
 	}()
@@ -517,6 +537,12 @@ func undoNote(r *os.Root, name string, s step, u *Undone) error {
 		have = nil
 	}
 	ready := still(r, s.Path, have)
+	if first := path.Join(undoDir, name, s.Old+held); s.Old != "" && (!here || sum(now) == s.Sum) {
+		if _, err := r.Lstat(first); err == nil { // the old file itself, with what was written to it since
+			u.Restored++
+			return patiently(ready, func() error { return r.Rename(first, s.Path) })
+		}
+	}
 	if s.Old == "" {
 		if err := patiently(ready, func() error { return r.Remove(s.Path) }); err != nil {
 			return err
