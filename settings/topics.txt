@@ -1,0 +1,33 @@
+# Topics for the life archive.
+#
+# One topic to a line: its name, a colon, and the words that point to it, with
+# commas between them. A chat gets a topic when a word stands in its title, or
+# when words turn up at least twice in what you wrote.
+#
+# Accents count: "thi" does not match "thì". A plural s is found by itself.
+# Change, add or remove lines as you like. The next import uses them.
+
+Programming: python, javascript, typescript, java, c++, c#, golang, rust, html, css, sql, github, git, code, coding, script, function, compiler, debug, regex, algorithm, lập trình, thuật toán, mã nguồn
+Electronics: esp32, arduino, stm32, raspberry pi, resistor, capacitor, transistor, mosfet, voltage, circuit, pcb, kicad, soldering, sensor, breadboard, microcontroller, firmware, mạch, điện trở, tụ điện, cảm biến, vi điều khiển, điện áp, dòng điện
+Automation: plc, pid, scada, hmi, ladder, tia portal, siemens, control system, controller, inverter, servo, stepper, robot, robotics, tự động hóa, điều khiển, biến tần, động cơ, băng tải
+Mechanics: cad, solidworks, autocad, machining, lathe, milling, tolerance, gear, bearing, 3d print, cơ khí, gia công, tiện, phay, dung sai, bánh răng, chế tạo máy
+Maths: math, maths, integral, derivative, matrix, equation, probability, statistics, calculus, algebra, laplace, fourier, toán, đạo hàm, tích phân, ma trận, phương trình, xác suất
+Study: exam, homework, assignment, lecture, thesis, semester, university, scholarship, study plan, essay, bài tập, đề thi, ôn thi, ôn tập, bài giảng, đồ án, học kỳ, học bổng, đại học, luận văn, tiểu luận
+English: ielts, toeic, toefl, grammar, vocabulary, english, pronunciation, translate, translation, tiếng anh, từ vựng, ngữ pháp, dịch
+Teaching: tutor, tutoring, student, lesson, worksheet, quiz, lesson plan, classroom, gia sư, học sinh, giáo án, bài học, dạy
+Notes: obsidian, notion, vault, second brain, zettelkasten, markdown, note-taking, ghi chú
+AI: chatgpt, claude, gemini, prompt, llm, lm studio, ollama, machine learning, neural network, deep learning, ai agent, trí tuệ nhân tạo, học máy
+Computers: windows, linux, laptop, ssd, hdd, driver, wifi, router, vpn, bios, gpu, cpu, ram, máy tính, ổ cứng, cài đặt
+Phones: android, iphone, smartphone, điện thoại
+Music: guitar, piano, song, chord, barre chord, melody, playlist, spotify, album, concert, band, bài hát, hợp âm, âm nhạc, ca sĩ, đánh đàn
+Games: game, gaming, steam, emulator, gameplay, unity, godot, trò chơi
+Films and books: movie, film, anime, manga, novel, tv series, book recommendation, phim, truyện, tiểu thuyết, sách
+Video and pictures: youtube, thumbnail, video editing, premiere, photoshop, camera, photo, photography, chỉnh sửa ảnh, quay phim, nhiếp ảnh
+Writing: cover letter, rewrite, proofread, story, blog, poem, email draft, viết lại, bài viết, viết thư
+Work: resume, cv, interview, internship, salary, job, career, phỏng vấn, thực tập, tuyển dụng, việc làm, lương
+Money: budget, invest, investment, bank, tax, price, savings, income, side hustle, ngân hàng, đầu tư, tiết kiệm, thu nhập, chi tiêu, thuế
+Health: sleep, vitamin, supplement, doctor, medicine, symptom, headache, sức khỏe, giấc ngủ, bác sĩ, thuốc
+Fitness: gym, workout, protein, creatine, squat, deadlift, bench press, cardio, tập gym, tập luyện
+Food: recipe, cook, cooking, restaurant, coffee, nấu ăn, món ăn, công thức nấu, quán, cà phê
+Travel: travel, trip, flight, hotel, visa, itinerary, du lịch, chuyến đi, khách sạn, vé máy bay
+Home: apartment, furniture, cleaning, laundry, căn hộ, phòng trọ, dọn dẹp

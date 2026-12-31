@@ -39,6 +39,7 @@ type Chat struct {
 	Left     map[string]int // parts that are left out on purpose, by kind
 	Unknown  map[string]int // parts of a kind this program does not know
 	Other    int            // visible messages on branches that were edited away
+	Twin     string         // the key of an earlier chat with exactly the same words
 }
 
 func (c *Chat) Key() string { return c.Service + ":" + c.ID }
