@@ -18,6 +18,14 @@ type Message struct {
 	Files []string // names of attached files and pictures
 	Extra []Pasted // text the export holds for an attached file
 	Links []string // sources given beside the text
+	Small []string // short remarks, such as reactions
+	Pics  []*Photo // the pictures among Files, in the same places; nil where not found
+
+	// Only while Facebook exports are read.
+	ms        int64
+	uris      []string
+	reactions [][2]string
+	strange   []string
 }
 
 type Pasted struct{ Name, Text string }
@@ -27,7 +35,7 @@ type Pasted struct{ Name, Text string }
 type Doc struct{ ID, Title, Lang, Text, Remark string }
 
 type Chat struct {
-	Service  string // Claude or ChatGPT
+	Service  string // Claude, ChatGPT, Messenger, Facebook posts or Photos
 	ID       string
 	Title    string
 	Started  time.Time
@@ -40,7 +48,17 @@ type Chat struct {
 	Unknown  map[string]int // parts of a kind this program does not know
 	Other    int            // visible messages on branches that were edited away
 	Twin     string         // the key of an earlier chat with exactly the same words
+
+	// Of private chats only.
+	IDs    []string // every number the exports have for a conversation
+	People []string // the others in it
+	Group  bool
+	Ask    bool     // a request from somebody the reader never answered
+	Photos []*Photo // of a month of photos
 }
+
+// Private tells whether the chat belongs in the private area.
+func (c *Chat) Private() bool { return c.Service != "Claude" && c.Service != "ChatGPT" }
 
 // Key names the chat in the archive. It holds letters, digits, - and _ only.
 func (c *Chat) Key() string {
@@ -59,7 +77,7 @@ func plainID(id string) bool {
 
 // Original is the address of the chat on the service's own site.
 func (c *Chat) Original() string {
-	if !plainID(c.ID) {
+	if !plainID(c.ID) || c.Private() {
 		return ""
 	}
 	if c.Service == "Claude" {

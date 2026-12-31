@@ -237,7 +237,7 @@ func (a *App) Look(q Ask) (*Preview, error) {
 	if err != nil {
 		return nil, err
 	}
-	found, err := Scan(q.Exports, func(s string) { a.say("Reading " + s) })
+	found, err := Scan(Where{Exports: q.Exports}, func(s string) { a.say("Reading " + s) })
 	if err != nil {
 		return nil, err
 	}

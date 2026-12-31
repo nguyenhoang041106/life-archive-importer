@@ -45,7 +45,7 @@ func cchat(id, name, day string, lines ...string) string {
 
 func scan(t *testing.T, dir string) *Found {
 	t.Helper()
-	f, err := Scan(dir, nil)
+	f, err := Scan(Where{Exports: dir}, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -113,14 +113,13 @@ func TestScanGoesOnAfterBadParts(t *testing.T) {
 	write(t, d, "your_facebook_activity/messages/inbox/a/message_1.json", `{"participants":[],"messages":[]}`)
 	f := scan(t, d)
 	want(t, len(f.Chats), 2)
-	want(t, f.Empty, 1)
+	want(t, f.Empty, 2) // one of them on Messenger
 	want(t, f.NotUnderstood, 1)
 	for name, part := range map[string]string{"cut.json": "damaged after chat 1", "links.json": "download links", "bad.zip": "cannot be opened", "text.json": "not JSON"} {
 		if p := problem(f, name); !strings.Contains(p, part) {
 			t.Errorf("%s: %q", name, p)
 		}
 	}
-	want(t, f.NotUsed["Facebook files"], 1)
 }
 
 func TestScanLeavesTheFilesAlone(t *testing.T) {
@@ -136,7 +135,7 @@ func TestScanLeavesTheFilesAlone(t *testing.T) {
 }
 
 func TestScanSaysWhenThereIsNoFolder(t *testing.T) {
-	if _, err := Scan(filepath.Join(t.TempDir(), "none"), nil); err == nil {
+	if _, err := Scan(Where{Exports: filepath.Join(t.TempDir(), "none")}, nil); err == nil {
 		t.Error("no error")
 	}
 }

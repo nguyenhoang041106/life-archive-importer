@@ -45,6 +45,44 @@ still work years from now with nothing else installed.
 - Text from a chat must not act on the vault. Links, tags, tasks, comments, HTML,
   images from the internet and query blocks inside chats are turned into plain text.
 
+## Facebook messages, people and photos (version 0.2.0)
+
+Ways to keep other people's messages apart:
+
+| Way | For | Against |
+|---|---|---|
+| **One folder `Private` inside the archive (chosen)** | one import, one undo, one folder to leave out when sharing | the rest must never name what is in it |
+| A second archive next to the first | fully apart | two records, two undos, and links between them break easily |
+| A tag on each private note | simple | a copied folder takes everything along |
+
+    Life archive/Private/
+      Private home.md                       people, groups, months
+      Months/Private 2026-12.md             who and how much on each day, photos
+      People/Lan Phạm.md                    first and last message, months, groups, short months in full
+      Groups/Hội bạn cấp 3.md               the same for a group
+      Messages/Lan Phạm/2026-12 Lan Phạm.md the messages of one month
+      Topics/Private topic Music.md         months of messages on that topic
+      Photos/Photos 2026-12.md              photos and videos by day
+
+- Notes outside `Private` say only "there is a private note for this month".
+  They never hold a name, a title or a number from inside it.
+- A person's name in the archive is the one the export gives. Two people with the
+  same name get two notes when the export has two numbers for them.
+- Facebook has two downloads: the usual export, and the encrypted chats from
+  Messenger's own settings. Both may hold the same messages. They are joined by
+  the number of the conversation, or by the names in it, and a message with the
+  same sender, time and text is kept once.
+- A month of messages is replaced only by a copy that covers at least as much.
+  An export of a shorter period therefore never makes the archive poorer.
+- Photos are not moved, changed or deleted. The notes link to where they are. As a
+  choice they are copied into `Private/Photos`, so that they show inside the notes.
+- The date of a photo comes from Facebook's own record, the picture itself or
+  the file name, in that order of trust for each kind. Without any of them it is
+  listed as undated. The date of the file is not used, because a download changes it.
+- Exact copies are found by their contents and listed once.
+- "A copy to share" is a ZIP without `Private` and without the hidden record,
+  which knows names too.
+
 ## The program's own folders
 
 They lie next to the program: `Put exports here`, `Made-up examples`, `Output`
