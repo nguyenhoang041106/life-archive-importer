@@ -130,12 +130,20 @@ var plainAddress = regexp.MustCompile("^https?://[^\\s<>\"`]+$")
 
 // messages writes the turns of a chat. Short chats stand inside a month note and
 // get no headings of their own.
+// blockStart fits text that begins with a list, code, a table or the like, which
+// would break when it follows a name on the same line.
+var blockStart = regexp.MustCompile("^(?:[-+>|#`~]|\\d+[.)]|\\*\\s)")
+
 func (b *builder) messages(c *Chat, short bool) string {
 	var out []string
 	day := ""
 	for _, m := range c.Messages {
 		if short {
-			out = append(out, "**"+inline(m.Who)+":** "+strings.TrimLeft(safe(m.Text, 4), "\n"))
+			text, gap := strings.Trim(safe(m.Text, 4), " \n"), " "
+			if blockStart.MatchString(text) {
+				gap = "\n\n"
+			}
+			out = append(out, "**"+inline(m.Who)+":**"+gap+text)
 		} else {
 			head := "### " + inline(m.Who)
 			if !m.At.IsZero() {

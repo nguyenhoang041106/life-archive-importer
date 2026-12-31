@@ -34,7 +34,7 @@ still work years from now with nothing else installed.
       Chats/2026-12/2026-12-29 Title.md
       .importer/                      what was imported, and copies for undo
 
-- One note per chat, not per message. Chats under 1,500 characters stay inside
+- One note per chat, not per message. Chats under 600 characters stay inside
   the month note, so that small talk does not fill the vault.
 - Names are unique in the whole vault, and links use only the name, so notes can
   be moved to another folder.

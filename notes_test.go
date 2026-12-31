@@ -342,3 +342,9 @@ func TestHostileIdsAndNames(t *testing.T) {
 		t.Error("a folder outside the vault was accepted")
 	}
 }
+
+func TestShortChatsKeepTheirBlocks(t *testing.T) {
+	v := newVault(t)
+	v.load(talk("a", "A", "2026-01-01 01:00", "```c\nint x;\n```", "1. one\n2. two", "| a | b |\n|---|---|\n| 1 | 2 |", "plain "))
+	has(t, v.read("Months/Archive 2026-01.md"), "**You:**\n\n```c\nint x;\n```\n\n**Claude:**\n\n1. one\n2. two\n\n**You:**\n\n| a | b |", "**Claude:** plain\n")
+}
