@@ -969,7 +969,7 @@ func (b *builder) photoNote(m string) string {
 	if videos > 0 {
 		n = append(n, plural(videos, "video"))
 	}
-	return b.listNote("photos", b.name("photos:"+m), b.link("phome:", "")+", "+b.link("pmonth:"+m, ""), strings.Join(n, " and ")+".\n"+strings.Join(out, "\n"))
+	return b.listNote("photos", b.name("photos:"+m), b.link("phome:", "")+", "+b.link("pmonth:"+m, ""), strings.Join(n, " and ")+".\n\n"+strings.TrimLeft(strings.Join(out, "\n"), "\n"))
 }
 
 func (b *builder) privateHome() string {

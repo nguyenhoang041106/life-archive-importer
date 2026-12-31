@@ -152,7 +152,7 @@ function notices(v) {
   for (const f of v.Files) if (f.Problem) out.push(`${f.Name}: ${f.Problem}`);
   if (v.InsideOf) out.push("Your exports lie inside the vault. Obsidian and your backups will carry them along. Another place is better.");
   if (v.Repeats) out.push(`${count(v.Repeats, "older or equal copy", "older or equal copies")} of the same chats left aside. The newest copy of each chat is used.`);
-  if (v.Twins) out.push(`${count(v.Twins, "photo")} left aside as exact copies of another. The photo notes say where the copies are.`);
+  if (v.Twins) out.push(`${count(v.Twins, "exact copy", "exact copies")} of photos left aside. The photo notes say where the copies are.`);
   if (v.Fuller) out.push(`${count(v.Fuller, "month")} of messages left as they are, because the archive has more of them than these exports.`);
   if (v.Empty) out.push(`${count(v.Empty, "chat")} without any message left out.`);
   if (v.NotUnderstood) out.push(`${count(v.NotUnderstood, "entry", "entries")} in the export files could not be understood as a chat.`);

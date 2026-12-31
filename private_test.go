@@ -250,6 +250,15 @@ func TestPhotoNotes(t *testing.T) {
 	has(t, s, address(filepath.Join(e, "a.jpg")))
 }
 
+func TestPhotosWithoutADate(t *testing.T) {
+	v := newVault(t)
+	p := &Photo{Name: "scan.jpg", Path: filepath.Join(t.TempDir(), "scan.jpg"), Size: 3}
+	c := &Chat{Service: photos, ID: undated, Title: "Photos undated", Photos: []*Photo{p}}
+	c.Messages = []Message{{Files: []string{p.Name}, Pics: c.Photos}}
+	v.load(c)
+	has(t, v.read("Private/Photos/Photos undated.md"), "\n1 photo.\n\n- [scan.jpg](")
+}
+
 func TestPhotosCanBeCopiedIn(t *testing.T) {
 	v := newVault(t)
 	v.o.CopyPhotos = true
