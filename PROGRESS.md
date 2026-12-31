@@ -5,7 +5,7 @@ Three batches at most. Stop after each one and wait for the user's word.
 | Batch | What | State |
 |---|---|---|
 | 1 | Claude and ChatGPT chats, preview, search, import, undo | done, version 0.1.0 |
-| 2 | Facebook messages with people notes in a private area, and photos | not started |
+| 2 | Facebook messages with people notes in a private area, and photos | done, version 0.2.0 |
 | 3 | guide, final review, version 1.0.0 | not started |
 
 ## Rules for this work
@@ -31,6 +31,9 @@ hold the icon and program details; go-winres made the .syso file.
 | scan.go, claude.go, chatgpt.go, docs.go, json.go | find and read exports |
 | safe.go | makes chat text harmless inside a vault |
 | words.go | secrets, topics |
+| facebook.go | Messenger and Facebook posts, repairs the text |
+| photos.go | photos: dates, exact copies, the note of a month |
+| private.go | everything that goes into Private |
 | plan.go, memo.go, render.go | work out every change; write nothing |
 | store.go | import, undo, backup, ZIP |
 | app.go, server.go, web/ | the page |
@@ -46,6 +49,14 @@ disagree or are thin:
 - Claude: a project id on chats, links between messages for edited branches, and
   the tool calls that make files.
 - ChatGPT: the tool calls of canvas documents.
+- Facebook, usual export: the exact folder names (they changed several times, so
+  they are matched loosely), the older profile layout, call fields other than
+  call_duration, the flags for unsent and blocked messages, the names of the
+  fields with the picture's date, and whether the parts of a split export repeat files.
+- Messenger, encrypted chats: the values of "type", how a group looks, and the
+  file names of chats with equal names.
+- Known well from several sources: text stored byte by byte and repaired by
+  "mend", newest message first, message_N.json parts, photos next to them.
 
 An unknown part of a message is kept as text in the note where it has any, and
 counted in the preview.
@@ -57,10 +68,19 @@ counted in the preview.
   (100 MB) took 7 seconds and 600 MB on a 4-core machine.
 - Undo keeps the last five imports.
 
-## Ideas for batch 2
+- 350,000 made-up messages (220 MB ZIP) took 7 seconds to read and 1.3 GB of
+  memory. 12,000 photos took under a second, and 2 seconds to copy.
+- Photos are compared by contents only. Two sizes of one picture count as two.
 
-- Facebook exports in JSON store Vietnamese text in a broken encoding that has to
-  be repaired.
-- Other people's messages go to a private folder of their own that can be left
-  out of a shared copy of the vault.
-- Photos: read the date from the picture, link by day, do not copy by default.
+## Tested for version 0.2.0
+
+- Go tests, also with the race check; Windows build and vet from Linux.
+- Every screen in Chromium, light, dark and narrow, with made-up exports.
+- Import into a made-up vault with backup, then undo: the vault was as before.
+- An archive of 0.1.0 taken further by 0.2.0, with own words kept, then undone.
+- Not tested: real exports, Windows, Obsidian.
+
+## For batch 3
+
+- A guide with pictures, a review of the whole code, version 1.0.0.
+- Whatever a try with a real export or on Windows brings up.
