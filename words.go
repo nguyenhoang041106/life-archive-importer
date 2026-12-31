@@ -11,17 +11,51 @@ import (
 const removed = "[removed]"
 
 // Only shapes that are almost never anything else, so that ordinary text stays
-// as it was written.
-var secrets = []*regexp.Regexp{
-	regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`),
-	regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{24,}`),
-	regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\bglpat-[A-Za-z0-9_-]{20,}`),
-	regexp.MustCompile(`\b(?:AKIA|ASIA)[A-Z0-9]{16}\b`),
-	regexp.MustCompile(`\bAIza[A-Za-z0-9_-]{35}`),
-	regexp.MustCompile(`\bhf_[A-Za-z0-9]{30,}|\bxox[abprs]-[A-Za-z0-9-]{10,}|\b[rs]k_live_[A-Za-z0-9]{16,}`),
-	regexp.MustCompile(`\b\d{8,10}:AA[A-Za-z0-9_-]{32,}`),
-	regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`),
+// as it was written. A shape is looked for only where one of its hints stands,
+// which is much faster.
+var secrets = []struct {
+	hints []string
+	shape *regexp.Regexp
+}{
+	{[]string{"PRIVATE KEY"}, regexp.MustCompile(`(?s)-----BEGIN [A-Z ]*PRIVATE KEY-----.*?-----END [A-Z ]*PRIVATE KEY-----`)},
+	{[]string{"sk-"}, regexp.MustCompile(`\bsk-[A-Za-z0-9_-]{24,}`)},
+	{[]string{"ghp_", "gho_", "ghu_", "ghs_", "ghr_", "github_pat_", "glpat-"}, regexp.MustCompile(`\b(?:ghp|gho|ghu|ghs|ghr)_[A-Za-z0-9]{30,}|\bgithub_pat_[A-Za-z0-9_]{30,}|\bglpat-[A-Za-z0-9_-]{20,}`)},
+	{[]string{"AKIA", "ASIA"}, regexp.MustCompile(`\b(?:AKIA|ASIA)[A-Z0-9]{16}\b`)},
+	{[]string{"AIza"}, regexp.MustCompile(`\bAIza[A-Za-z0-9_-]{35}`)},
+	{[]string{"hf_", "xox", "k_live_"}, regexp.MustCompile(`\bhf_[A-Za-z0-9]{30,}|\bxox[abprs]-[A-Za-z0-9-]{10,}|\b[rs]k_live_[A-Za-z0-9]{16,}`)},
+	{[]string{":AA"}, regexp.MustCompile(`\b\d{8,10}:AA[A-Za-z0-9_-]{32,}`)},
+	{[]string{".eyJ"}, regexp.MustCompile(`\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}`)},
 }
+
+func hasAny(s string, parts []string) bool {
+	for _, p := range parts {
+		if strings.Contains(s, p) {
+			return true
+		}
+	}
+	return false
+}
+
+// manyDigits tells whether 13 digits stand in a row, single gaps aside.
+func manyDigits(s string) bool {
+	n, gap := 0, false
+	for i := range len(s) {
+		switch c := s[i]; {
+		case c >= '0' && c <= '9':
+			n, gap = n+1, false
+			if n == 13 {
+				return true
+			}
+		case (c == ' ' || c == '-') && !gap:
+			gap = true
+		default:
+			n, gap = 0, false
+		}
+	}
+	return false
+}
+
+var labels = []string{"pass", "mật khẩu", "mat khau", "key", "token"}
 
 // A password written after its label. It must hold a digit or a sign, which a
 // word in a sentence or a type in a program does not.
@@ -31,24 +65,30 @@ var cards = regexp.MustCompile(`\b\d(?:[ -]?\d){12,18}\b`)
 
 func noSecrets(s string) (string, int) {
 	n := 0
-	for _, re := range secrets {
-		s = re.ReplaceAllStringFunc(s, func(string) string { n++; return removed })
+	for _, x := range secrets {
+		if hasAny(s, x.hints) {
+			s = x.shape.ReplaceAllStringFunc(s, func(string) string { n++; return removed })
+		}
 	}
-	s = labelled.ReplaceAllStringFunc(s, func(all string) string {
-		m := labelled.FindStringSubmatch(all)
-		if m[2] == removed || !strings.ContainsAny(m[2], "0123456789") || strings.ContainsAny(m[2], "(){}$[") || strings.Contains(m[2], "://") {
-			return all
-		}
-		n++
-		return m[1] + removed
-	})
-	s = cards.ReplaceAllStringFunc(s, func(all string) string {
-		if !cardNumber(all) {
-			return all
-		}
-		n++
-		return removed
-	})
+	if hasAny(strings.ToLower(s), labels) {
+		s = labelled.ReplaceAllStringFunc(s, func(all string) string {
+			m := labelled.FindStringSubmatch(all)
+			if m[2] == removed || !strings.ContainsAny(m[2], "0123456789") || strings.ContainsAny(m[2], "(){}$[") || strings.Contains(m[2], "://") {
+				return all
+			}
+			n++
+			return m[1] + removed
+		})
+	}
+	if manyDigits(s) {
+		s = cards.ReplaceAllStringFunc(s, func(all string) string {
+			if !cardNumber(all) {
+				return all
+			}
+			n++
+			return removed
+		})
+	}
 	return s, n
 }
 

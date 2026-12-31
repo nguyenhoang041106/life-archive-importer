@@ -102,6 +102,7 @@ type App struct {
 	number int
 	zip    string
 	folded map[string][]string
+	memo   *Memo
 
 	stepMu sync.Mutex
 	step   string
@@ -230,7 +231,7 @@ func typed(s string) string {
 // Look reads the exports and makes the first plan.
 func (a *App) Look(q Ask) (*Preview, error) {
 	defer a.say("")
-	a.found, a.plan, a.folded = nil, nil, nil
+	a.found, a.plan, a.folded, a.memo = nil, nil, nil, &Memo{}
 	q, err := a.check(q)
 	if err != nil {
 		return nil, err
@@ -288,7 +289,7 @@ func (a *App) Plan(q Ask) (*Preview, error) {
 	defer a.say("")
 	_, seconds := a.now().Zone()
 	o := Options{Folder: q.Folder, Zone: seconds / 60, Short: q.Short, HideSecrets: q.HideSecrets,
-		Replace: q.Replace, Restore: q.Restore, Pick: q.Pick, Day: a.now().Format("2006-01-02 150405")}
+		Replace: q.Replace, Restore: q.Restore, Pick: q.Pick, Memo: a.memo, Day: a.now().Format("2006-01-02 150405")}
 	for name, use := range map[string]func(string) error{
 		"topics.txt":   func(s string) error { o.Topics = readTopics(s); return nil },
 		"chat note.md": func(s string) error { o.ChatFormat = s; return needs(s, "{{messages}}") },

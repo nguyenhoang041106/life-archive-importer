@@ -65,6 +65,7 @@ type Options struct {
 	Topics      []topic
 	ChatFormat  string
 	ListFormat  string
+	Memo        *Memo  // may be nil
 	Day         string // names the record for undoing this import
 }
 
@@ -114,6 +115,7 @@ type builder struct {
 	gone       map[string]bool   // notes that links must not point to
 	months     []string
 	topicNames map[string]string
+	memo       map[*Chat]*work
 	plan       *Plan
 }
 
@@ -161,20 +163,22 @@ func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
 		}
 	}
 	b.zone = time.FixedZone("", b.record.Zone*60)
+	b.memo = o.Memo.prepare(b, chats)
 
 	// Which chats come in, and what each looks like in the lists.
-	taken := map[string]*Chat{}
+	taken := map[string]*work{}
 	titles := map[string]string{}
 	for _, c := range chats {
 		titles[c.Key()] = c.Title
 	}
 	for _, c := range chats {
-		key := c.Key()
+		key, w := c.Key(), b.memo[c]
 		row := Row{Key: key, Service: c.Service, Day: b.day(c.Started), Messages: len(c.Messages), Unknown: counts(c.Unknown), Copy: titles[c.Twin]}
 		if o.HideSecrets {
-			c, row.Secrets = c.withoutSecrets()
+			row.Secrets = w.secrets
 			row.Copy, _ = noSecrets(row.Copy)
 		}
+		c = w.chat
 		row.Title = c.Title
 		old := b.record.Chats[key]
 		known := old != nil || b.disk[key] != ""
@@ -182,7 +186,7 @@ func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
 		if pick, ok := o.Pick[key]; ok {
 			row.Take = pick
 		}
-		k := b.keep(c, old)
+		k := b.keep(w, old)
 		row.Topics, row.Short = k.Topics, k.Short != ""
 		switch {
 		case row.Take:
@@ -191,7 +195,7 @@ func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
 				row.State = "same"
 			}
 			delete(b.record.LeftOut, key)
-			b.record.Chats[key], taken[key] = k, c
+			b.record.Chats[key], taken[key] = k, w
 		case known:
 			row.State = "same"
 		case c.Twin != "":
@@ -346,8 +350,9 @@ func walkNotes(root string, visit func(p, rel string) error, skipArchives ...boo
 	})
 }
 
-func (b *builder) keep(c *Chat, old *Kept) *Kept {
-	k := &Kept{Key: c.Key(), Service: c.Service, Title: c.Title, Started: c.Started, Count: len(c.Messages), Topics: topicsOf(c, b.o.Topics),
+func (b *builder) keep(w *work, old *Kept) *Kept {
+	c := w.chat
+	k := &Kept{Key: c.Key(), Service: c.Service, Title: c.Title, Started: c.Started, Count: len(c.Messages), Topics: w.topics,
 		Months: map[string]int{b.month(c.Started): 0}, Path: b.disk[c.Key()]}
 	if old != nil && k.Path == "" {
 		k.Path = old.Path
@@ -359,19 +364,8 @@ func (b *builder) keep(c *Chat, old *Kept) *Kept {
 			k.Months[b.month(c.Started)]++
 		}
 	}
-	simple := len(c.Docs) == 0
-	for _, m := range c.Messages {
-		simple = simple && len(m.Extra) == 0
-	}
-	if k.Path == "" && simple && c.Size() < b.o.Short {
-		k.Short = b.messages(c, true)
-		if s := leftOut(c); s != "" {
-			k.Short += "\n\n" + s
-		}
-		if o := c.Original(); o != "" {
-			k.Short += "\n\n[Original](" + o + ")"
-		}
-		k.Short = strings.ReplaceAll(k.Short, "%% life-archive", "%% life archive")
+	if k.Path == "" && w.short != "" {
+		k.Short = w.short
 	} else {
 		k.Opening = firstWords(c.Messages[0].Text, 120)
 	}

@@ -231,7 +231,8 @@ func leftOut(c *Chat) string {
 	return s
 }
 
-func (b *builder) chatNote(c *Chat, k *Kept) string {
+func (b *builder) chatNote(w *work, k *Kept) string {
+	c := w.chat
 	var related []string
 	for _, m := range k.months() {
 		related = append(related, b.link("month:"+m, ""))
@@ -248,7 +249,7 @@ func (b *builder) chatNote(c *Chat, k *Kept) string {
 	s := fill(b.o.ChatFormat, map[string]string{
 		"title": inline(c.Title), "service": c.Service, "started": clock(c.Started), "last": clock(c.Last),
 		"count": strconv.Itoa(len(c.Messages)), "original": c.Original(), "project": inline(c.Project),
-		"related": strings.Join(related, ", "), "messages": b.messages(c, false), "documents": documents(c),
+		"related": strings.Join(related, ", "), "messages": w.messages, "documents": w.documents,
 		"left": leftOut(c), "file": inline(c.File), "id": inline(cut(c.ID, 80)),
 	})
 	return strings.ReplaceAll(s, "%% life-archive", "%% life archive")
