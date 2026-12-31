@@ -1,0 +1,562 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+const (
+	recordDir  = ".importer"
+	recordFile = "record.json"
+)
+
+// Kept is what the archive remembers of one chat, enough to write its lines in
+// the lists again when a later export no longer holds the chat.
+type Kept struct {
+	Key     string         `json:"-"`
+	Service string         `json:"service"`
+	Title   string         `json:"title"`
+	Started time.Time      `json:"started"`
+	Count   int            `json:"messages"`
+	Months  map[string]int `json:"months"`
+	Topics  []string       `json:"topics,omitempty"`
+	Opening string         `json:"opening,omitempty"`
+	Short   string         `json:"short,omitempty"` // the whole chat, when it stands in the month note
+	Path    string         `json:"path,omitempty"`  // the note, inside the archive folder
+}
+
+func (k *Kept) months() []string {
+	var l []string
+	for m := range k.Months {
+		l = append(l, m)
+	}
+	sort.Strings(l)
+	return l
+}
+
+func (k *Kept) first() string { return k.months()[0] }
+
+// Record is the memory of the archive, kept in a folder that Obsidian does not
+// show.
+type Record struct {
+	Version int               `json:"version"`
+	Zone    int               `json:"zone_minutes"` // set by the first import, so that times never shift
+	Chats   map[string]*Kept  `json:"chats"`
+	Lists   map[string]string `json:"lists"`              // paths of the month, topic and home notes
+	LeftOut map[string]bool   `json:"left_out,omitempty"` // chats that were unticked
+}
+
+type Options struct {
+	Folder      string // of the archive, inside the vault
+	Zone        int
+	Short       int // chats below this many characters stay in the month note
+	HideSecrets bool
+	Replace     bool            // write over notes that were changed by hand
+	Restore     bool            // bring back notes that were deleted
+	Pick        map[string]bool // ticks that differ from the usual choice
+	Topics      []topic
+	ChatFormat  string
+	ListFormat  string
+	Day         string // names the record for undoing this import
+}
+
+// Row is one chat in the preview.
+type Row struct {
+	Key      string   `json:"key"`
+	Service  string   `json:"service"`
+	Title    string   `json:"title"`
+	Day      string   `json:"day"`
+	Messages int      `json:"messages"`
+	State    string   `json:"state"`
+	Take     bool     `json:"take"`
+	Topics   []string `json:"topics"`
+	Short    bool     `json:"short"`
+	Secrets  int      `json:"secrets"`
+	Unknown  string   `json:"unknown"`
+	Copy     string   `json:"copy"` // title of the chat that this one repeats
+}
+
+// Change is one file to write or, when Remove is set, to take away.
+type Change struct {
+	Path   string // inside the archive folder
+	Text   string
+	Old    *string // what is there now; nil for a new file
+	Remove bool
+}
+
+type Plan struct {
+	Root    string // the folder that holds the archive folder
+	Folder  string
+	Rows    []Row
+	Changes []Change
+	Aside   []string // lists that were changed by hand and stay as they are
+	Notes   int      // notes in the vault outside the archive
+	day     string
+}
+
+type builder struct {
+	o          Options
+	record     Record
+	zone       *time.Location
+	taken      map[string]string // note names in use, and where
+	disk       map[string]string // paths of notes with a mark, by key
+	text       map[string]string // their contents, by path
+	other      map[string]string // note names outside the archive
+	names      map[string]string // the note name of each key
+	gone       map[string]bool   // notes that links must not point to
+	months     []string
+	topicNames map[string]string
+	plan       *Plan
+}
+
+func topicKey(name string) string {
+	return "topic:" + strings.ReplaceAll(sameName(fileName(name)), " ", "_")
+}
+
+// CleanFolder checks the name of the archive folder.
+func CleanFolder(s string) (string, error) {
+	var out []string
+	for _, p := range strings.FieldsFunc(s, func(r rune) bool { return r == '/' || r == '\\' }) {
+		p = strings.TrimSpace(p)
+		if strings.HasPrefix(p, ".") || fileName(p) != p {
+			return "", fmt.Errorf("%q cannot be used as a folder name", p)
+		}
+		out = append(out, p)
+	}
+	if len(out) == 0 {
+		return "", errors.New("the archive needs a folder name")
+	}
+	return path.Join(out...), nil
+}
+
+// MakePlan works out every change an import would make, and makes none. Names
+// used in the vault names are avoided as well as those in root.
+func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
+	folder, err := CleanFolder(o.Folder)
+	if err != nil {
+		return nil, err
+	}
+	if o.ChatFormat == "" {
+		o.ChatFormat = defaultChatFormat
+	}
+	if o.ListFormat == "" {
+		o.ListFormat = defaultListFormat
+	}
+	b := &builder{o: o, taken: map[string]string{}, disk: map[string]string{}, text: map[string]string{}, other: map[string]string{},
+		names: map[string]string{}, gone: map[string]bool{}, topicNames: map[string]string{}, plan: &Plan{Root: root, Folder: folder, day: o.Day}}
+	if err := b.look(root, folder); err != nil {
+		return nil, err
+	}
+	if names != "" && names != root {
+		if err := b.avoid(names); err != nil {
+			return nil, err
+		}
+	}
+	b.zone = time.FixedZone("", b.record.Zone*60)
+
+	// Which chats come in, and what each looks like in the lists.
+	taken := map[string]*Chat{}
+	titles := map[string]string{}
+	for _, c := range chats {
+		titles[c.Key()] = c.Title
+	}
+	for _, c := range chats {
+		key := c.Key()
+		row := Row{Key: key, Service: c.Service, Day: b.day(c.Started), Messages: len(c.Messages), Unknown: counts(c.Unknown), Copy: titles[c.Twin]}
+		if o.HideSecrets {
+			c, row.Secrets = c.withoutSecrets()
+			row.Copy, _ = noSecrets(row.Copy)
+		}
+		row.Title = c.Title
+		old := b.record.Chats[key]
+		known := old != nil || b.disk[key] != ""
+		row.Take = known || c.Twin == "" && !b.record.LeftOut[key]
+		if pick, ok := o.Pick[key]; ok {
+			row.Take = pick
+		}
+		k := b.keep(c, old)
+		row.Topics, row.Short = k.Topics, k.Short != ""
+		switch {
+		case row.Take:
+			row.State = "new"
+			if known {
+				row.State = "same"
+			}
+			delete(b.record.LeftOut, key)
+			b.record.Chats[key], taken[key] = k, c
+		case known:
+			row.State = "same"
+		case c.Twin != "":
+			row.State = "copy"
+		default:
+			row.State = "left out"
+			b.record.LeftOut[key] = true
+		}
+		b.plan.Rows = append(b.plan.Rows, row)
+	}
+
+	all := b.allKept()
+	b.nameEverything(all)
+
+	for i := range b.plan.Rows {
+		row := &b.plan.Rows[i]
+		c, k := taken[row.Key], b.record.Chats[row.Key]
+		if c == nil || k == nil {
+			continue
+		}
+		if k.Short != "" {
+			continue // its state follows from the month note, below
+		}
+		if state := b.set(k.Key, k.Path, b.chatNote(c, k)); state != "" && row.State != "new" {
+			row.State = state
+		}
+	}
+	if len(all) > 0 {
+		b.lists(all)
+	}
+	if err := b.keepRecord(); err != nil {
+		return nil, err
+	}
+	sort.SliceStable(b.plan.Changes, func(i, j int) bool { return b.plan.Changes[i].Path < b.plan.Changes[j].Path })
+	// The record goes last, so that an import that stops half way is noticed.
+	sort.SliceStable(b.plan.Changes, func(i, j int) bool {
+		return b.plan.Changes[i].Path != recordPath && b.plan.Changes[j].Path == recordPath
+	})
+	return b.plan, nil
+}
+
+const recordPath = recordDir + "/" + recordFile
+
+// look reads the names of all notes, and the archive's own notes.
+func (b *builder) look(root, folder string) error {
+	b.record = Record{Version: 1, Zone: b.o.Zone}
+	own := filepath.Join(root, filepath.FromSlash(folder))
+	raw, err := os.ReadFile(filepath.Join(own, recordDir, recordFile))
+	if err == nil {
+		if err := json.Unmarshal(raw, &b.record); err != nil {
+			return fmt.Errorf("the record of earlier imports is damaged (%s). Undo the last import or put the file back from a backup", filepath.Join(own, recordDir, recordFile))
+		}
+		if b.record.Version != 1 {
+			return errors.New("this archive was made by a newer version of the program")
+		}
+		b.text[recordPath] = string(raw)
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	if b.record.Chats == nil {
+		b.record.Chats = map[string]*Kept{}
+	}
+	if b.record.Lists == nil {
+		b.record.Lists = map[string]string{}
+	}
+	if b.record.LeftOut == nil {
+		b.record.LeftOut = map[string]bool{}
+	}
+	for key, k := range b.record.Chats {
+		if k == nil || len(k.Months) == 0 {
+			delete(b.record.Chats, key)
+			continue
+		}
+		k.Key = key
+	}
+	if _, err := os.Stat(root); errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	return walkNotes(root, func(p, rel string) error {
+		name := strings.TrimSuffix(path.Base(rel), path.Ext(rel))
+		if _, seen := b.taken[sameName(name)]; !seen {
+			b.taken[sameName(name)] = rel
+		}
+		inside, ok := strings.CutPrefix(rel, folder+"/")
+		if !ok {
+			b.other[sameName(name)] = rel
+			b.plan.Notes++
+			return nil
+		}
+		raw, err := os.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		b.text[inside] = string(raw)
+		if parts, ok := takeApart(string(raw)); ok {
+			// A copy of a note must not be taken for the note itself.
+			if have, twice := b.disk[parts.key]; !twice || b.known(parts.key) == inside && have != inside {
+				b.disk[parts.key] = inside
+			}
+		}
+		return nil
+	})
+}
+
+// known is the path that the record holds for a key.
+func (b *builder) known(key string) string {
+	if k := b.record.Chats[key]; k != nil {
+		return k.Path
+	}
+	return b.record.Lists[key]
+}
+
+func (b *builder) avoid(vault string) error {
+	return walkNotes(vault, func(p, rel string) error {
+		name := sameName(strings.TrimSuffix(path.Base(rel), path.Ext(rel)))
+		if _, seen := b.taken[name]; !seen {
+			b.taken[name] = rel
+		}
+		b.plan.Notes++
+		return nil
+	}, true)
+}
+
+// walkNotes visits the markdown files that Obsidian would show.
+func walkNotes(root string, visit func(p, rel string) error, skipArchives ...bool) error {
+	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if p == root {
+			return nil
+		}
+		if d.IsDir() {
+			if strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" {
+				return fs.SkipDir
+			}
+			if len(skipArchives) > 0 {
+				if _, err := os.Stat(filepath.Join(p, recordDir, recordFile)); err == nil {
+					return fs.SkipDir
+				}
+			}
+			return nil
+		}
+		if !strings.EqualFold(filepath.Ext(p), ".md") {
+			return nil
+		}
+		rel, err := filepath.Rel(root, p)
+		if err != nil {
+			return err
+		}
+		return visit(p, filepath.ToSlash(rel))
+	})
+}
+
+func (b *builder) keep(c *Chat, old *Kept) *Kept {
+	k := &Kept{Key: c.Key(), Service: c.Service, Title: c.Title, Started: c.Started, Count: len(c.Messages), Topics: topicsOf(c, b.o.Topics),
+		Months: map[string]int{b.month(c.Started): 0}, Path: b.disk[c.Key()]}
+	if old != nil && k.Path == "" {
+		k.Path = old.Path
+	}
+	for _, m := range c.Messages {
+		if !m.At.IsZero() && !m.At.Before(c.Started) {
+			k.Months[b.month(m.At)]++
+		} else {
+			k.Months[b.month(c.Started)]++
+		}
+	}
+	simple := len(c.Docs) == 0
+	for _, m := range c.Messages {
+		simple = simple && len(m.Extra) == 0
+	}
+	if k.Path == "" && simple && c.Size() < b.o.Short {
+		k.Short = b.messages(c, true)
+		if s := leftOut(c); s != "" {
+			k.Short += "\n\n" + s
+		}
+		if o := c.Original(); o != "" {
+			k.Short += "\n\n[Original](" + o + ")"
+		}
+		k.Short = strings.ReplaceAll(k.Short, "%% life-archive", "%% life archive")
+	} else {
+		k.Opening = firstWords(c.Messages[0].Text, 120)
+	}
+	return k
+}
+
+func (b *builder) allKept() []*Kept {
+	var all []*Kept
+	for _, k := range b.record.Chats {
+		all = append(all, k)
+	}
+	sort.Slice(all, func(i, j int) bool {
+		if !all[i].Started.Equal(all[j].Started) {
+			return all[i].Started.Before(all[j].Started)
+		}
+		return all[i].Key < all[j].Key
+	})
+	return all
+}
+
+// freeName finds a note name that nothing in the vault uses.
+func (b *builder) freeName(want string) string {
+	name := want
+	for n := 2; b.taken[sameName(name)] != ""; n++ {
+		name = fmt.Sprintf("%s (%d)", want, n)
+	}
+	return name
+}
+
+// place settles where the note of a key is, or will be, and what links call it.
+func (b *builder) place(key, dir, want string) string {
+	p := b.disk[key]
+	if p == "" {
+		p = b.known(key)
+	}
+	if p == "" {
+		name := b.freeName(want)
+		p = path.Join(dir, name+".md")
+		b.taken[sameName(name)] = p
+		b.names[key] = name
+		return p
+	}
+	name := strings.TrimSuffix(path.Base(p), path.Ext(p))
+	b.names[key] = name
+	_, here := b.text[p]
+	if _, moved := b.other[sameName(name)]; !here && !moved && !b.o.Restore {
+		b.gone[key] = true
+	}
+	return p
+}
+
+func (b *builder) name(key string) string { return b.names[key] }
+
+func (b *builder) link(key, shown string) string {
+	name := b.names[key]
+	if k := b.record.Chats[key]; k != nil && k.Short != "" || b.gone[key] || name == "" {
+		return inline(firstOf(shown, name))
+	}
+	if shown = fileName(firstOf(shown, name)); shown == name {
+		return "[[" + name + "]]"
+	}
+	return "[[" + name + "|" + shown + "]]"
+}
+
+func (b *builder) nameEverything(all []*Kept) {
+	months := map[string]bool{}
+	for _, k := range all {
+		for m := range k.Months {
+			months[m] = true
+		}
+		for _, t := range k.Topics {
+			if key := topicKey(t); b.topicNames[key] == "" {
+				b.topicNames[key] = fileName(t)
+			}
+		}
+	}
+	for m := range months {
+		b.months = append(b.months, m)
+	}
+	sort.Strings(b.months)
+	lists := map[string]string{}
+	set := func(key, dir, name string) { lists[key] = b.place(key, dir, name) }
+	if len(all) > 0 {
+		set("home:", "", "Life archive home")
+	}
+	for _, m := range b.months {
+		set("month:"+m, "Months", "Archive "+m)
+	}
+	var topics []string
+	for key := range b.topicNames {
+		topics = append(topics, key)
+	}
+	sort.Strings(topics)
+	for _, key := range topics {
+		set(key, "Topics", "Archive topic "+b.topicNames[key])
+	}
+	for _, k := range all {
+		if k.Short != "" {
+			continue
+		}
+		when := b.day(k.Started)
+		if when == "" {
+			when = "Undated"
+		}
+		k.Path = b.place(k.Key, "Chats/"+k.first(), when+" "+fileName(k.Title))
+	}
+	// A list that no chat belongs to any more is taken away, unless it was
+	// changed by hand or holds notes of the reader's own.
+	for key, p := range b.record.Lists {
+		if lists[key] != "" {
+			continue
+		}
+		if at := b.disk[key]; at != "" {
+			p = at
+		}
+		if have, ok := b.text[p]; ok {
+			parts, _ := takeApart(have)
+			if parts.touched || strings.TrimSpace(parts.own) != "" {
+				lists[key] = p
+				continue
+			}
+			b.plan.Changes = append(b.plan.Changes, Change{Path: p, Old: &have, Remove: true})
+		}
+	}
+	b.record.Lists = lists
+}
+
+// set plans the text of one note and tells what that means for it.
+func (b *builder) set(key, p, body string) string {
+	have, here := b.text[p]
+	if !here {
+		if _, moved := b.other[sameName(b.names[key])]; moved && b.known(key) != "" {
+			return "moved"
+		}
+		if b.gone[key] {
+			return "deleted"
+		}
+		b.plan.Changes = append(b.plan.Changes, Change{Path: p, Text: withMark(key, body, "")})
+		return "new"
+	}
+	old, marked := takeApart(have)
+	if marked && old.body == body {
+		return "same"
+	}
+	if (!marked || old.touched) && !b.o.Replace {
+		return "edited"
+	}
+	text := withMark(key, body, old.own)
+	if strings.Contains(have, "\r\n") {
+		text = strings.ReplaceAll(strings.ReplaceAll(text, "\r\n", "\n"), "\n", "\r\n")
+	}
+	b.plan.Changes = append(b.plan.Changes, Change{Path: p, Text: text, Old: &have})
+	return "changed"
+}
+
+func (b *builder) lists(all []*Kept) {
+	aside := func(key, state string) {
+		if state == "edited" {
+			b.plan.Aside = append(b.plan.Aside, b.names[key])
+		}
+	}
+	for _, m := range b.months {
+		key := "month:" + m
+		aside(key, b.set(key, b.record.Lists[key], b.monthNote(m, all)))
+	}
+	for key := range b.topicNames {
+		aside(key, b.set(key, b.record.Lists[key], b.topicNote(key, all)))
+	}
+	aside("home:", b.set("home:", b.record.Lists["home:"], b.homeNote(all)))
+	sort.Strings(b.plan.Aside)
+}
+
+func (b *builder) keepRecord() error {
+	raw, err := json.MarshalIndent(b.record, "", " ")
+	if err != nil {
+		return err
+	}
+	have, here := b.text[recordPath]
+	if here && have == string(raw) || !here && len(b.record.Chats) == 0 {
+		return nil
+	}
+	c := Change{Path: recordPath, Text: string(raw)}
+	if here {
+		c.Old = &have
+	}
+	b.plan.Changes = append(b.plan.Changes, c)
+	return nil
+}

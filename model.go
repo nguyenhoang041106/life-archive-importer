@@ -42,13 +42,24 @@ type Chat struct {
 	Twin     string         // the key of an earlier chat with exactly the same words
 }
 
-func (c *Chat) Key() string { return c.Service + ":" + c.ID }
+// Key names the chat in the archive. It holds letters, digits, - and _ only.
+func (c *Chat) Key() string {
+	if plainID(c.ID) {
+		return c.Service + ":" + c.ID
+	}
+	h := sha256.Sum256([]byte(c.ID))
+	return c.Service + ":x" + hex.EncodeToString(h[:12])
+}
+
+func plainID(id string) bool {
+	return id != "" && len(id) <= 80 && !strings.ContainsFunc(id, func(r rune) bool {
+		return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '-' || r == '_')
+	})
+}
 
 // Original is the address of the chat on the service's own site.
 func (c *Chat) Original() string {
-	if c.ID == "" || strings.ContainsFunc(c.ID, func(r rune) bool {
-		return !(r >= '0' && r <= '9' || r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r == '-' || r == '_')
-	}) {
+	if !plainID(c.ID) {
 		return ""
 	}
 	if c.Service == "Claude" {

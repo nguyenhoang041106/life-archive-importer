@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"reflect"
 	"strings"
 	"testing"
@@ -42,7 +43,7 @@ func said(c *Chat) (out []string) {
 func want(t *testing.T, got, want any) {
 	t.Helper()
 	if !reflect.DeepEqual(got, want) {
-		t.Errorf("got  %#v\nwant %#v", got, want)
+		t.Errorf("got  %.700s\nwant %.700s", fmt.Sprintf("%#v", got), fmt.Sprintf("%#v", want))
 	}
 }
 
