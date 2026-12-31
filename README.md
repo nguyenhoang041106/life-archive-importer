@@ -121,8 +121,8 @@ The name of the archive folder and the 600 characters are under "More choices".
   built from public descriptions and made-up files. What it does not know is
   counted in the preview and named in the note. Least certain: encrypted Messenger
   group chats, call records, and Facebook exports split over several ZIP files.
-- Real phone photos. HEIC pictures and videos get their date from the file name
-  only if the picture itself does not give one that the program can read.
+- Real phone photos, above all HEIC pictures. The date inside a video is not read,
+  so a video goes by Facebook's record or its file name.
 - A real Windows PC. The program was built for Windows 10 and 11 and tested on
   Linux, with the page in Chromium.
 - Obsidian itself. The notes were checked with two separate Markdown readers.
