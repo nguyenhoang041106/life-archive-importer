@@ -51,6 +51,7 @@ with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(sys.argv[1], "w", zip
     z.writestr(top + "READ ME.txt", (root / "README.md").read_text(encoding="utf-8").replace("\n", "\r\n"))
     for name in ("THIRD-PARTY-LICENSES.txt", "LICENSE"):
         z.write(root / name, top + name.removesuffix(".txt") + ".txt")
+    z.write(root / "upgrade-rules.json", top + "upgrade-rules.json")
     for p in sorted((root / "samples").rglob("*")):
         if p.is_file():
             z.write(p, top + "Made-up examples/" + p.relative_to(root / "samples").as_posix())

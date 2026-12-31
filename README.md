@@ -139,6 +139,9 @@ You have no history of this project, so this is what matters:
   what the program does. "Source code/docs/design.md" says why.
 - The folder "Private" holds other people's words. Do not quote from it, move it or
   put it anywhere else unless the user asks for exactly that.
+- upgrade-rules.json says what the program may change in a vault, for the vault test
+  lab. In made-up vaults of three kinds, up to 5,400 notes, the lab found nothing
+  unexpected after an import, after a second one and after undo.
 - "Source code/PROGRESS.md" has the state of the work, what could not be
   confirmed, and the next steps.
 - Things worth settling with them: the name and place of the archive folder, the

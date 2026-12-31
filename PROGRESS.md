@@ -78,6 +78,8 @@ counted in the preview.
 - Every screen in Chromium, light, dark and narrow, with made-up exports.
 - Import into a made-up vault with backup, then undo: the vault was as before.
 - An archive of 0.1.0 taken further by 0.2.0, with own words kept, then undone.
+- Vault test lab 0.1.0, normal size with seeds 1 and 2 and large size with seed 3:
+  import, import again, undo. Result code 0 each time.
 - Not tested: real exports, Windows, Obsidian.
 
 ## For batch 3
