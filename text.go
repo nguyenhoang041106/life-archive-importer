@@ -77,7 +77,7 @@ func firstWords(s string, n int) string {
 	return ""
 }
 
-var reserved = regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$`)
+var reserved = regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])( *\..*)?$`)
 
 var maths = regexp.MustCompile("[`]|\\$([^0-9]|$)")
 
@@ -104,8 +104,8 @@ func fileName(title string) string {
 	if s == "" {
 		return "Untitled"
 	}
-	if reserved.MatchString(s) {
-		return s + " note"
+	if reserved.MatchString(s) { // Windows looks only at what stands before the first dot
+		return strings.Join(strings.Fields(strings.Replace(s, ".", " ", 1)), " ") + " note"
 	}
 	return s
 }

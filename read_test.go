@@ -168,6 +168,9 @@ func TestFileNames(t *testing.T) {
 	for in, out := range map[string]string{
 		"What is C#? [part 1/2]":          "What is C part 1 2",
 		"con":                             "con note",
+		"Nul.txt":                         "Nul txt note",
+		"aux .tar.gz":                     "aux tar.gz note",
+		"console.log":                     "console.log",
 		"  .. ":                           "Untitled",
 		"Thie\u0302\u0301t bị\u202e điện": "Thiết bị điện",
 		"the `ls` $x$ for $5":             "the ls x for $5",
