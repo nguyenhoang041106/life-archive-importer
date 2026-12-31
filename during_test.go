@@ -273,3 +273,18 @@ func TestAnImportThatWentWellKeepsNoSecondNameOfAFile(t *testing.T) {
 		hasNot(t, n, held)
 	}
 }
+
+func TestAFileThatCannotBeWrittenIsNamed(t *testing.T) {
+	v := newVault(t)
+	v.load(talk("a", "A", "2026-01-01 01:00", long))
+	before := everything(t, v.dir)
+	p := v.plan(talk("a", "A", "2026-01-01 01:00", long), talk("b", "B", "2026-02-01 01:00", long))
+	new := "Chats/2026-02/2026-02-01 B.md"
+	err := importing(p, new, func() { write(t, v.dir, "Life archive/Chats/2026-02", "a file where the folder should be") })
+	if err == nil {
+		t.Fatal("no error")
+	}
+	has(t, err.Error(), new+" cannot be written (", "Another program may have it open", "Everything is as it was before the import")
+	os.Remove(filepath.Join(v.dir, "Life archive/Chats/2026-02"))
+	want(t, everything(t, v.dir), before)
+}

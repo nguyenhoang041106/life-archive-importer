@@ -349,7 +349,7 @@ func (p *Plan) begin(r *os.Root, each func(string) error) error {
 				err = put(r, c.Path, c.Text, c.Path == recordPath, ready)
 			}
 			if err != nil {
-				return err
+				return inPlainWords(c.Path, err)
 			}
 		}
 		at = len(p.Changes)
@@ -390,6 +390,20 @@ func (p *Plan) begin(r *os.Root, each func(string) error) error {
 		forget(r, names[0])
 	}
 	return nil
+}
+
+// inPlainWords says what an error of the disk means for the reader.
+func inPlainWords(name string, err error) error {
+	why := err
+	switch e := err.(type) {
+	case *fs.PathError:
+		why = e.Err
+	case *os.LinkError:
+		why = e.Err
+	default:
+		return err
+	}
+	return fmt.Errorf("%s cannot be written (%w). Another program may have it open, or the disk may be full", name, why)
 }
 
 // forget removes what is needed to undo an import, the journal first. Without it
