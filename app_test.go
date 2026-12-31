@@ -3,11 +3,14 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"net/http"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -530,4 +533,72 @@ func TestPhotoTimesOnThePage(t *testing.T) {
 	want(t, c.Messages[0].At, "2026-10-31")
 	p.must("/api/chat?key=Photos:undated", nil, &c)
 	want(t, c.Messages[0].At, "")
+}
+
+func TestAPreviewAfterAnImportCutOffAsksForUndoFirst(t *testing.T) {
+	p := newPage(t)
+	p.export(claudeExport(claudeChat("a", "A", long)))
+	var s State
+	p.must("/api/state", nil, &s)
+	var v Preview
+	p.must("/api/look", s.Settings, &v)
+	p.must("/api/import", map[string]int{"Number": v.Number}, nil)
+	at := filepath.Join(p.base, "Output", "Life archive", undoDir)
+	l, _ := os.ReadDir(at)
+	journal := filepath.Join(at, l[0].Name(), "journal.json")
+	b, _ := os.ReadFile(journal)
+	os.WriteFile(journal, []byte(strings.Replace(string(b), `"finished":true`, `"finished":false`, 1)), 0o644)
+	if code, text := p.ask("/api/look", s.Settings, nil); code != 400 || !strings.Contains(text, "Undo it first") {
+		t.Error(code, text)
+	}
+	p.must("/api/undo", map[string]string{}, nil)
+	p.must("/api/look", s.Settings, &v)
+	want(t, v.New, 3)
+}
+
+func TestTheBackupTellsWhatItLeftOut(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("links need rights there")
+	}
+	p, home := newPage(t), t.TempDir()
+	os.Symlink(t.TempDir(), filepath.Join(home, "elsewhere"))
+	p.export(claudeExport(claudeChat("a", "A", long)))
+	var s State
+	p.must("/api/state", nil, &s)
+	s.Settings.Vault, s.Settings.Mode = home, "vault"
+	var v Preview
+	p.must("/api/look", s.Settings, &v)
+	var d Done
+	p.must("/api/import", map[string]int{"Number": v.Number}, &d)
+	want(t, d.LeftOut, []string{"elsewhere"})
+}
+
+func TestAHalfZipOfAnEarlierRunIsClearedAway(t *testing.T) {
+	p := newPage(t)
+	old, fresh, other := filepath.Join(p.base, backupsDir, "a.zip.part"), filepath.Join(p.base, outputDir, "b.zip.part"), filepath.Join(p.base, outputDir, "mine.part")
+	for _, f := range []string{old, fresh, other} {
+		write(t, filepath.Dir(f), filepath.Base(f), "half")
+	}
+	day := time.Now().Add(-25 * time.Hour)
+	os.Chtimes(old, day, day)
+	os.Chtimes(other, day, day)
+	p.start()
+	_, err := os.Stat(old)
+	want(t, errors.Is(err, fs.ErrNotExist), true)
+	want(t, len(everything(t, filepath.Join(p.base, outputDir))), 3)
+}
+
+func TestTheGuideOpensFromThePage(t *testing.T) {
+	p := newPage(t)
+	var s State
+	p.must("/api/state", nil, &s)
+	want(t, s.Guide, false)
+	if code, _ := p.ask("/api/show", map[string]string{"What": "guide"}, nil); code != 400 {
+		t.Error(code)
+	}
+	write(t, p.base, "Guide.html", "help")
+	p.must("/api/state", nil, &s)
+	want(t, s.Guide, true)
+	p.must("/api/show", map[string]string{"What": "guide"}, nil)
+	want(t, p.seen, []string{filepath.Join(p.base, "Guide.html")})
 }

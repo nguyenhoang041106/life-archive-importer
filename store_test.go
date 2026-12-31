@@ -213,13 +213,14 @@ func TestBackupHoldsTheWholeVault(t *testing.T) {
 	write(t, v.dir, ".obsidian/app.json", "{}")
 	write(t, v.dir, ".git/config", "big")
 	os.MkdirAll(filepath.Join(v.dir, "empty"), 0o755)
-	p, err := Backup(v.dir, to, time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC), nil)
+	p, left, err := Backup(v.dir, to, time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC), nil)
 	if err != nil {
 		t.Fatal(err)
 	}
+	want(t, left, []string(nil))
 	want(t, filepath.Base(p), filepath.Base(v.dir)+" 2026-12-31 090000.zip")
 	want(t, zipNames(t, p), map[string]string{"wiki/Điện.md": "mine", ".obsidian/app.json": "{}", "empty/": "", "wiki/": "", ".obsidian/": ""})
-	if _, err := Backup(v.dir, filepath.Join(v.dir, "b"), time.Now(), nil); err == nil {
+	if _, _, err := Backup(v.dir, filepath.Join(v.dir, "b"), time.Now(), nil); err == nil {
 		t.Error("made a backup inside the vault")
 	}
 	want(t, len(everything(t, v.dir)), 8)

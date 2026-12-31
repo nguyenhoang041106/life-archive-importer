@@ -52,6 +52,7 @@ type Ask struct {
 type State struct {
 	Version, Base, Output, Examples string
 	Settings                        Settings
+	Guide                           bool
 	Last                            *Import
 	Suggest                         string // a vault found in the usual place
 }
@@ -82,6 +83,7 @@ type Done struct {
 	Private             bool // the archive has a private area
 	Again               bool // the archive was there before
 	Folder, Zip, Backup string
+	LeftOut             []string // what the backup does not hold
 }
 
 type Hit struct {
@@ -142,6 +144,15 @@ func NewApp(base, other string) (*App, error) {
 		return nil, fmt.Errorf("no folder for settings and output can be written: %w", err)
 	}
 	a.kept = a.load()
+	// A ZIP that was cut off is of no use to anybody.
+	for _, dir := range []string{outputDir, filepath.Join(outputDir, "Example"), backupsDir} {
+		l, _ := filepath.Glob(filepath.Join(a.path(dir), "*.zip"+part))
+		for _, p := range l {
+			if d, err := os.Stat(p); err == nil && a.now().Sub(d.ModTime()) > 24*time.Hour {
+				os.Remove(p)
+			}
+		}
+	}
 	return a, nil
 }
 
@@ -211,6 +222,7 @@ func (a *App) State() (State, error) {
 	if d, err := os.Stat(a.path(examplesDir)); err == nil && d.IsDir() {
 		s.Examples = a.path(examplesDir)
 	}
+	s.Guide = a.guide() != ""
 	if home, err := os.UserHomeDir(); err == nil {
 		dir := filepath.Join(home, "Documents", "Second Brain")
 		if d, err := os.Stat(dir); err == nil && d.IsDir() {
@@ -220,6 +232,20 @@ func (a *App) State() (State, error) {
 	// A record that cannot be read is reported when it is needed.
 	s.Last, _ = LastImport(a.target(a.kept))
 	return s, nil
+}
+
+// guide is the guide that lies next to the program, if it is there.
+func (a *App) guide() string {
+	dirs := []string{a.base}
+	if exe, err := os.Executable(); err == nil {
+		dirs = append(dirs, filepath.Dir(exe))
+	}
+	for _, dir := range dirs {
+		if d, err := os.Stat(filepath.Join(dir, "Guide.html")); err == nil && d.Mode().IsRegular() {
+			return filepath.Join(dir, "Guide.html")
+		}
+	}
+	return ""
 }
 
 // target is where an import with these settings goes.
@@ -264,6 +290,17 @@ func (a *App) Look(q Ask) (*Preview, error) {
 	a.found = found
 	if q.Exports != a.path(examplesDir) {
 		if err := a.save(q.Settings); err != nil {
+			return nil, err
+		}
+	}
+	root, folder := a.target(q.Settings)
+	if last, err := LastImport(root, folder); err != nil {
+		return nil, err
+	} else if last != nil && !last.Finished {
+		if q.Exports != a.path(examplesDir) {
+			return nil, errHalfWay
+		}
+		if _, err := Undo(root, folder); err != nil { // the examples can always be made again
 			return nil, err
 		}
 	}
@@ -391,7 +428,7 @@ func (a *App) Import(number int) (*Done, error) {
 	own := a.root != a.ask.Vault
 	if !own {
 		var err error
-		if d.Backup, err = Backup(a.ask.Vault, a.path(backupsDir), a.now(), func(s string) { a.say("Backing up " + s) }); err != nil {
+		if d.Backup, d.LeftOut, err = Backup(a.ask.Vault, a.path(backupsDir), a.now(), func(s string) { a.say("Backing up " + s) }); err != nil {
 			return nil, fmt.Errorf("no backup could be made, so nothing was written: %w", err)
 		}
 	}
@@ -467,6 +504,10 @@ func (a *App) Show(what string) error {
 		return a.show(a.path(exportsDir))
 	case "settings":
 		return a.show(a.path(settingsDir))
+	case "guide":
+		if p := a.guide(); p != "" {
+			return a.show(p)
+		}
 	case "zip":
 		if a.zip != "" {
 			return a.show(a.zip)

@@ -2,6 +2,7 @@ package main
 
 import (
 	"archive/zip"
+	"bytes"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
@@ -23,6 +24,11 @@ const undoDir = recordDir + "/undo"
 const keepUndo = 5
 
 const unfinished = ".writing.tmp"
+
+// part is the end of the name of a ZIP that is being written.
+const part = ".part"
+
+var errHalfWay = errors.New("the last import stopped half way. Undo it first, then make the preview again")
 
 var errNothingToUndo = errors.New("there is no import to undo")
 
@@ -86,12 +92,59 @@ func openArchive(root, folder string, create bool) (*os.Root, error) {
 	return os.OpenRoot(own)
 }
 
-// put writes a file whole or not at all.
-func put(r *os.Root, name, text string, sync bool) error {
-	return putFrom(r, name, strings.NewReader(text), sync)
+// changedError says that somebody saved, removed or added a file at the moment
+// in which the program was going to write it.
+type changedError struct{ name string }
+
+func (e *changedError) Error() string { return e.name + " was changed at the same moment" }
+
+// still makes a check that a file holds what is expected, or that there is none
+// when old is nil.
+func still(r *os.Root, name string, old *string) func() error {
+	return func() error {
+		if old == nil {
+			if _, err := r.Lstat(name); err == nil {
+				return &changedError{name}
+			} else if !errors.Is(err, fs.ErrNotExist) {
+				return err
+			}
+			return nil
+		}
+		now, here, err := get(r, name)
+		if err != nil {
+			return err
+		}
+		if !here || now != *old {
+			return &changedError{name}
+		}
+		return nil
+	}
 }
 
-func putFrom(r *os.Root, name string, from io.Reader, sync bool) error {
+// patiently does something to a file after a last check. Obsidian, a virus
+// scanner or a sync program may hold the file for a moment, so it tries again.
+func patiently(ready, do func() error) error {
+	for try := 0; ; try++ {
+		err := ready()
+		if err == nil {
+			err = do()
+		}
+		var changed *changedError
+		if err == nil || try == 5 || errors.As(err, &changed) {
+			return err
+		}
+		time.Sleep(time.Duration(20<<try) * time.Millisecond)
+	}
+}
+
+func always() error { return nil }
+
+// put writes a file whole or not at all, if the check is fine right before.
+func put(r *os.Root, name, text string, sync bool, ready func() error) error {
+	return putFrom(r, name, strings.NewReader(text), sync, ready)
+}
+
+func putFrom(r *os.Root, name string, from io.Reader, sync bool, ready func() error) error {
 	if err := r.MkdirAll(path.Dir(name), 0o755); err != nil {
 		return err
 	}
@@ -108,13 +161,7 @@ func putFrom(r *os.Root, name string, from io.Reader, sync bool) error {
 		err = e
 	}
 	if err == nil {
-		// Obsidian, a virus scanner or a sync program may hold the file for a moment.
-		for try := 0; ; try++ {
-			if err = r.Rename(tmp, name); err == nil || try == 5 {
-				break
-			}
-			time.Sleep(time.Duration(20<<try) * time.Millisecond)
-		}
+		err = patiently(ready, func() error { return r.Rename(tmp, name) })
 	}
 	if err != nil {
 		r.Remove(tmp)
@@ -166,7 +213,7 @@ func readJournal(r *os.Root, name string) (*journal, error) {
 		err = json.Unmarshal(b, &j)
 	}
 	if err != nil {
-		return nil, fmt.Errorf("the undo record of the last import cannot be read: %w", err)
+		return nil, fmt.Errorf("the undo record of the last import cannot be read (%w). To go on without undo, delete the folder %s in the archive folder", err, path.Join(undoDir, name))
 	}
 	return &j, nil
 }
@@ -176,7 +223,7 @@ func writeJournal(r *os.Root, name string, j *journal) error {
 	if err != nil {
 		return err
 	}
-	return put(r, path.Join(undoDir, name, "journal.json"), string(b), true)
+	return put(r, path.Join(undoDir, name, "journal.json"), string(b), true, always)
 }
 
 // LastImport tells what Undo would take back. It is nil when there is nothing.
@@ -218,7 +265,7 @@ func (p *Plan) Import(each func(string) error) error {
 	if last, err := LastImport(p.Root, p.Folder); err != nil {
 		return err
 	} else if last != nil && !last.Finished {
-		return errors.New("the last import stopped half way. Undo it first")
+		return errHalfWay
 	}
 	r, err := openArchive(p.Root, p.Folder, true)
 	if err != nil {
@@ -265,7 +312,7 @@ func (p *Plan) begin(r *os.Root, each func(string) error) error {
 		}
 		if c.Old != nil {
 			s.Old, s.OldSum = fmt.Sprintf("%05d.txt", i), sum(*c.Old)
-			if err := put(r, path.Join(undoDir, name, s.Old), *c.Old, false); err != nil {
+			if err := put(r, path.Join(undoDir, name, s.Old), *c.Old, false, always); err != nil {
 				r.RemoveAll(path.Join(undoDir, name))
 				return err
 			}
@@ -276,48 +323,73 @@ func (p *Plan) begin(r *os.Root, each func(string) error) error {
 		r.RemoveAll(path.Join(undoDir, name))
 		return err
 	}
+	at := 0
 	err = func() error {
 		for i, c := range p.Changes {
+			at = i
 			if err := each(c.Path); err != nil {
 				return err
 			}
-			if c.From != nil {
-				var err error
-				if j.Files[i].Sum, err = copyPhoto(r, c); err != nil {
-					return err
-				}
-			} else if c.Remove {
-				if err := r.Remove(c.Path); err != nil {
-					return err
-				}
-			} else if err := put(r, c.Path, c.Text, c.Path == recordPath); err != nil {
+			// Somebody may have saved the note since the first look at it.
+			ready := still(r, c.Path, c.Old)
+			var err error
+			switch {
+			case c.From != nil:
+				j.Files[i].Sum, err = copyPhoto(r, c, ready)
+			case c.Remove:
+				err = patiently(ready, func() error { return r.Remove(c.Path) })
+			default:
+				err = put(r, c.Path, c.Text, c.Path == recordPath, ready)
+			}
+			if err != nil {
 				return err
 			}
 		}
+		at = len(p.Changes)
 		j.Finished = true
 		return writeJournal(r, name, j)
 	}()
 	if err != nil {
-		if _, e := undo(r); e != nil {
+		// The step that failed left its file alone, and so did those after it.
+		j.Files, j.Finished = j.Files[:at], false
+		u, e := takeBack(r, name, j)
+		if e != nil {
 			return fmt.Errorf("the import failed (%w) and could not be taken back yet (%v). Use Undo", err, e)
 		}
-		return fmt.Errorf("the import failed: %w. Everything is as it was before", err)
+		after := "Everything is as it was before the import"
+		if len(u.Kept) > 0 {
+			after += ", apart from what was changed meanwhile: " + strings.Join(u.Kept, ", ")
+		}
+		var changed *changedError
+		if errors.As(err, &changed) {
+			return fmt.Errorf("%s was changed while the import ran, so the import stopped. %s. Your change is safe. Make the preview again", changed.name, after)
+		}
+		return fmt.Errorf("the import failed: %w. %s", err, after)
 	}
 	for ; len(names) >= keepUndo; names = names[1:] {
-		r.RemoveAll(path.Join(undoDir, names[0]))
+		forget(r, names[0])
 	}
 	return nil
 }
 
+// forget removes what is needed to undo an import, the journal first. Without it
+// the rest counts for nothing, so this may be cut off anywhere.
+func forget(r *os.Root, name string) error {
+	if err := r.Remove(path.Join(undoDir, name, "journal.json")); err != nil {
+		return err
+	}
+	return r.RemoveAll(path.Join(undoDir, name))
+}
+
 // copyPhoto returns the check sum of the bytes it wrote.
-func copyPhoto(r *os.Root, c Change) (string, error) {
+func copyPhoto(r *os.Root, c Change, ready func() error) (string, error) {
 	in, err := c.From.Open()
 	if err != nil {
 		return "", fmt.Errorf("the photo %s cannot be read: %w", c.From.place(), err)
 	}
 	defer in.Close()
 	h := sha256.New()
-	if err := putFrom(r, c.Path, io.TeeReader(in, h), false); err != nil {
+	if err := putFrom(r, c.Path, io.TeeReader(in, h), false, ready); err != nil {
 		return "", err
 	}
 	return hex.EncodeToString(h.Sum(nil)), nil
@@ -384,6 +456,10 @@ func undo(r *os.Root) (*Undone, error) {
 			return nil, err
 		}
 	}
+	return takeBack(r, name, j)
+}
+
+func takeBack(r *os.Root, name string, j *journal) (*Undone, error) {
 	u := &Undone{}
 	for _, s := range j.Files {
 		r.Remove(path.Join(path.Dir(s.Path), unfinished))
@@ -393,44 +469,66 @@ func undo(r *os.Root) (*Undone, error) {
 			}
 			continue
 		}
-		now, here, err := get(r, s.Path)
+		var err error
+		var changed *changedError
+		for range 10 {
+			// A note that is saved at this very moment is looked at once more.
+			if err = undoNote(r, name, s, u); !errors.As(err, &changed) {
+				break
+			}
+		}
 		if err != nil {
 			return nil, err
 		}
-		old := ""
-		if s.Old != "" {
-			b, err := r.ReadFile(path.Join(undoDir, name, s.Old))
-			if err != nil {
-				return nil, err
-			}
-			old = string(b)
+	}
+	return u, forget(r, name)
+}
+
+func undoNote(r *os.Root, name string, s step, u *Undone) error {
+	now, here, err := get(r, s.Path)
+	if err != nil {
+		return err
+	}
+	if here && s.OldSum != "" && sum(now) == s.OldSum || !here && s.Old == "" {
+		return nil // this step was never reached, or is undone already
+	}
+	old := ""
+	if s.Old != "" {
+		b, err := r.ReadFile(path.Join(undoDir, name, s.Old))
+		if err != nil {
+			return err
 		}
-		switch {
-		case here && s.OldSum != "" && sum(now) == s.OldSum, !here && s.Old == "":
-			continue // this step was never reached, or is undone already
-		case here && s.Path != recordPath && sum(now) != s.Sum:
-			// Changed by hand. Notes below the mark can be carried over.
-			a, ok := takeApart(now)
-			b, was := takeApart(old)
-			if s.Old == "" || !ok || !was || a.touched {
-				u.Kept = append(u.Kept, s.Path)
-				continue
-			}
-			old = withMark(b.key, b.body, a.own)
+		old = string(b)
+	}
+	if here && s.Path != recordPath && sum(now) != s.Sum {
+		// Changed by hand. Notes below the mark can be carried over.
+		a, ok := takeApart(now)
+		b, was := takeApart(old)
+		if s.Old == "" || !ok || !was || a.touched {
+			u.Kept = append(u.Kept, s.Path)
+			return nil
 		}
-		if s.Old == "" {
-			if err := r.Remove(s.Path); err != nil {
-				return nil, err
-			}
-			u.Removed++
-		} else {
-			if err := put(r, s.Path, old, s.Path == recordPath); err != nil {
-				return nil, err
-			}
-			u.Restored++
+		if old = withMark(b.key, b.body, a.own); sum(old) == sum(now) {
+			return nil
 		}
 	}
-	return u, r.RemoveAll(path.Join(undoDir, name))
+	have := &now
+	if !here {
+		have = nil
+	}
+	ready := still(r, s.Path, have)
+	if s.Old == "" {
+		if err := patiently(ready, func() error { return r.Remove(s.Path) }); err != nil {
+			return err
+		}
+		u.Removed++
+		return nil
+	}
+	if err := put(r, s.Path, old, s.Path == recordPath, ready); err != nil {
+		return err
+	}
+	u.Restored++
+	return nil
 }
 
 // tidy removes folders of the archive that are left empty, and the archive
@@ -458,39 +556,54 @@ func inside(dir, p string) bool {
 }
 
 // Backup copies the vault into a ZIP below to and reads the ZIP once more to be
-// sure of it. Git's own folder is left out.
-func Backup(vault, to string, now time.Time, each func(string)) (string, error) {
+// sure of it. Git's own folder is left out. It names what it could not copy, such
+// as links to other folders.
+func Backup(vault, to string, now time.Time, each func(string)) (string, []string, error) {
 	if inside(vault, to) {
-		return "", errors.New("the backup cannot be kept inside the vault itself. Move this program out of the vault")
+		return "", nil, errors.New("the backup cannot be kept inside the vault itself. Move this program out of the vault")
 	}
 	name := filepath.Join(to, filepath.Base(vault)+" "+now.Format("2006-01-02 150405")+".zip")
-	return name, zipFolder(vault, name, "", func(rel string) bool { return rel == ".git" }, each, nil)
+	left, err := zipFolder(vault, name, "", func(rel string) bool { return rel == ".git" }, each, nil)
+	return name, left, err
 }
 
 // ZipArchive packs the archive folder, without the copies kept for undo.
 func ZipArchive(root, folder, to string) error {
-	return zipFolder(filepath.Join(root, filepath.FromSlash(folder)), to, path.Base(folder)+"/", func(rel string) bool { return rel == undoDir }, nil, nil)
+	_, err := zipFolder(filepath.Join(root, filepath.FromSlash(folder)), to, path.Base(folder)+"/", func(rel string) bool {
+		return rel == undoDir || path.Base(rel) == unfinished
+	}, nil, nil)
+	return err
 }
 
 // ZipToShare packs the archive without the private folder and without the
 // record, which knows its names too.
 func ZipToShare(root, folder, to string) error {
-	return zipFolder(filepath.Join(root, filepath.FromSlash(folder)), to, path.Base(folder)+"/", func(rel string) bool {
-		return strings.EqualFold(rel, privateDir) || rel == recordDir
-	}, nil, privateLine)
+	_, err := zipFolder(filepath.Join(root, filepath.FromSlash(folder)), to, path.Base(folder)+"/", func(rel string) bool {
+		return strings.EqualFold(rel, privateDir) || rel == recordDir || path.Base(rel) == unfinished
+	}, nil, func(text []byte) ([]byte, bool) {
+		// A private note may have been moved to another folder.
+		if p, ok := takeApart(string(text)); ok && !openKey.MatchString(p.key) {
+			return nil, false
+		}
+		return privateLine.ReplaceAll(text, nil), true
+	})
+	return err
 }
+
+// The keys of the notes that say nothing private.
+var openKey = regexp.MustCompile(`^(home|month|topic|Claude|ChatGPT):`)
 
 // The line in a home or month note that leads into the private area.
 var privateLine = regexp.MustCompile(`(?m)^Private area: \[\[[^\]\n]*\]\]\r?\n(\r?\n)?`)
 
-func zipFolder(dir, to, prefix string, skip func(string) bool, each func(string), without *regexp.Regexp) (err error) {
+func zipFolder(dir, to, prefix string, skip func(string) bool, each func(string), note func([]byte) ([]byte, bool)) (left []string, err error) {
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
-		return err
+		return nil, err
 	}
-	tmp := to + ".part"
+	tmp := to + part
 	f, err := os.Create(tmp)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	defer func() {
 		f.Close()
@@ -520,7 +633,34 @@ func zipFolder(dir, to, prefix string, skip func(string) bool, each func(string)
 			return err
 		}
 		if !d.IsDir() && !info.Mode().IsRegular() {
-			return nil
+			// A link to a file, or a file that OneDrive keeps in its own way.
+			if info, err = os.Stat(p); err != nil || !info.Mode().IsRegular() {
+				left = append(left, rel)
+				return nil
+			}
+		}
+		var in io.Reader
+		if !d.IsDir() {
+			if each != nil {
+				each(rel)
+			}
+			f, err := os.Open(p)
+			if err != nil {
+				return err
+			}
+			defer f.Close()
+			in = f
+			if note != nil && strings.EqualFold(path.Ext(rel), ".md") {
+				text, err := io.ReadAll(f)
+				if err != nil {
+					return err
+				}
+				text, ok := note(text)
+				if !ok {
+					return nil
+				}
+				in = bytes.NewReader(text)
+			}
 		}
 		h, err := zip.FileInfoHeader(info)
 		if err != nil {
@@ -534,22 +674,7 @@ func zipFolder(dir, to, prefix string, skip func(string) bool, each func(string)
 		if err != nil || d.IsDir() {
 			return err
 		}
-		if each != nil {
-			each(rel)
-		}
-		in, err := os.Open(p)
-		if err != nil {
-			return err
-		}
-		defer in.Close()
 		files++
-		if without != nil && strings.HasSuffix(rel, ".md") {
-			text, err := io.ReadAll(in)
-			if err == nil {
-				_, err = w.Write(without.ReplaceAll(text, nil))
-			}
-			return err
-		}
 		_, err = io.Copy(w, in)
 		return err
 	})
@@ -566,9 +691,9 @@ func zipFolder(dir, to, prefix string, skip func(string) bool, each func(string)
 		err = readZip(tmp, files)
 	}
 	if err != nil {
-		return err
+		return nil, err
 	}
-	return os.Rename(tmp, to)
+	return left, os.Rename(tmp, to)
 }
 
 // readZip reads every file of a ZIP, which checks its contents too.

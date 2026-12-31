@@ -135,7 +135,11 @@ func (c *Chat) withoutSecrets() (*Chat, int) {
 		}
 		m.Extra = append([]Pasted(nil), m.Extra...)
 		for j := range m.Extra {
-			m.Extra[j].Text = hide(m.Extra[j].Text)
+			m.Extra[j].Name, m.Extra[j].Text = hide(m.Extra[j].Name), hide(m.Extra[j].Text)
+		}
+		m.Links = append([]string(nil), m.Links...)
+		for j := range m.Links {
+			m.Links[j] = hide(m.Links[j])
 		}
 	}
 	d.Docs = append([]Doc(nil), c.Docs...)

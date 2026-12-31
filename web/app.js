@@ -83,15 +83,19 @@ async function start() {
   $("#example-line").hidden = !state.Examples;
   $("#suggest").textContent = "Use " + state.Suggest;
   $("#about").textContent = `Version ${state.Version}. Settings and output are in ${state.Base}`;
+  $("#guide").hidden = !state.Guide;
+  lastImport();
+  for (const e of document.querySelectorAll(".error")) e.textContent = "";
+  modeText();
+  show("#start");
+}
+function lastImport() {
   $("#last").hidden = !state.Last;
   if (state.Last) {
     $("#last p").textContent = state.Last.Finished
       ? `Last import: ${count(state.Last.Notes, "note")}, ${state.Last.Name.slice(0, 10)}.`
       : "The last import stopped half way. Undo it before you start a new one.";
   }
-  for (const e of document.querySelectorAll(".error")) e.textContent = "";
-  modeText();
-  show("#start");
 }
 const question = () => ({
   Exports: $("#exports").value, Mode: mode(), Vault: $("#vault").value, Folder: $("#folder").value,
@@ -107,7 +111,10 @@ $("#form").onsubmit = async e => {
   e.preventDefault();
   pick = {};
   const v = await busy(() => ask("/api/look", question()), $("#form"));
-  if (!v) return;
+  if (!v) { // an import that stopped half way may be in the way, and its undo is on this page
+    state = await ask("/api/state");
+    return lastImport();
+  }
   if (!v.Rows.length) {
     $("#form .error").textContent = ["No chats, messages or photos were found.", ...notices(v)].join(" ");
     return;
@@ -374,7 +381,9 @@ $("#write").onclick = async () => {
       "Keep the Output folder. The next import looks there to see what you already have.");
     if (d.Again) text.push("Did you add an earlier ZIP to your vault and write in its notes? This ZIP would replace those notes. Choose “Straight into my vault” instead, which keeps what you wrote.");
   } else {
-    text.push(`They are in ${d.Folder}`, `The backup is ${d.Backup}`, "In Obsidian, open the note “Life archive home”.");
+    text.push(`They are in ${d.Folder}`, `The backup is ${d.Backup}`);
+    if (d.LeftOut) text.push(`The backup does not hold ${d.LeftOut.slice(0, 10).join(", ")}${d.LeftOut.length > 10 ? ` and ${d.LeftOut.length - 10} more` : ""}, because ${d.LeftOut.length > 1 ? "they are links" : "it is a link"} to another place. The import did not touch ${d.LeftOut.length > 1 ? "them" : "it"}.`);
+    text.push("In Obsidian, open the note “Life archive home”.");
   }
   if (d.Private) text.push("Messages, people and photos are in the folder “Private”. Do not hand that folder on. “Make a copy to share” gives you a ZIP without it.");
   $("#share").hidden = !d.Private;

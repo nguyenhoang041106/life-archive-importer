@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"sort"
 	"strings"
@@ -381,7 +382,7 @@ func (b *builder) look(root, folder string, apart bool) error {
 		if _, seen := b.taken[sameName(name)]; !seen {
 			b.taken[sameName(name)] = rel
 		}
-		inside, ok := strings.CutPrefix(rel, folder+"/")
+		inside, ok := within(rel, folder, runtime.GOOS == "windows")
 		if !ok {
 			b.other[sameName(name)] = rel
 			b.plan.Notes++
@@ -399,8 +400,23 @@ func (b *builder) look(root, folder string, apart bool) error {
 			}
 		}
 		return nil
-	}, func(dir string) bool { return apart && dir != own && isArchive(dir) })
+	}, func(dir string) bool {
+		return apart && !samePath(dir, own, runtime.GOOS == "windows") && isArchive(dir)
+	})
 }
+
+// within is the part of a path below the folder. On Windows "life archive" and
+// "Life archive" are one folder.
+func within(rel, folder string, fold bool) (string, bool) {
+	n := strings.Count(folder, "/") + 1
+	parts := strings.SplitN(rel, "/", n+1)
+	if len(parts) <= n || !samePath(strings.Join(parts[:n], "/"), folder, fold) {
+		return "", false
+	}
+	return parts[n], true
+}
+
+func samePath(a, b string, fold bool) bool { return a == b || fold && strings.EqualFold(a, b) }
 
 func isArchive(dir string) bool {
 	_, err := os.Stat(filepath.Join(dir, recordDir, recordFile))

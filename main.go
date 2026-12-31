@@ -88,7 +88,8 @@ func choose(own, temp, other string) (string, string) {
 	return own, other
 }
 
-// showFolder opens a folder, or the folder of a file with the file picked.
+// showFolder opens a folder, the folder of a ZIP with the ZIP picked, or the
+// guide in the browser.
 func showFolder(p string) error {
 	if _, err := os.Stat(p); err != nil {
 		return fmt.Errorf("%s is not there any more", p)

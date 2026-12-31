@@ -31,11 +31,11 @@ func TestSecretsAreTakenOut(t *testing.T) {
 
 func TestNoSecretsCoversAWholeChatAndLeavesTheOriginal(t *testing.T) {
 	s := "password: hunter2x"
-	c := &Chat{Title: s, Messages: []Message{{Text: s, Extra: []Pasted{{"a", s}}, Files: []string{s}}}, Docs: []Doc{{Text: s, Title: s}}}
+	c := &Chat{Title: s, Messages: []Message{{Text: s, Extra: []Pasted{{s, s}}, Files: []string{s}, Links: []string{s}}}, Docs: []Doc{{Text: s, Title: s}}}
 	d, n := c.withoutSecrets()
-	want(t, n, 6)
-	want(t, strings.Contains(d.Title+d.Messages[0].Text+d.Messages[0].Extra[0].Text+d.Messages[0].Files[0]+d.Docs[0].Text+d.Docs[0].Title, "hunter"), false)
-	want(t, c.Messages[0].Text+c.Messages[0].Extra[0].Text+c.Docs[0].Text+c.Messages[0].Files[0], s+s+s+s)
+	want(t, n, 8)
+	want(t, strings.Contains(d.Title+d.Messages[0].Text+d.Messages[0].Extra[0].Text+d.Messages[0].Extra[0].Name+d.Messages[0].Links[0]+d.Messages[0].Files[0]+d.Docs[0].Text+d.Docs[0].Title, "hunter"), false)
+	want(t, c.Messages[0].Text+c.Messages[0].Extra[0].Text+c.Messages[0].Links[0]+c.Docs[0].Text+c.Messages[0].Files[0], s+s+s+s+s)
 }
 
 func TestTopics(t *testing.T) {
