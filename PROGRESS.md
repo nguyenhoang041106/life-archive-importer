@@ -1,6 +1,6 @@
 # Progress
 
-All three batches are done. Nothing more is planned until the user asks for it.
+All three batches are done. Nothing more is planned.
 
 | Batch | What | State |
 |---|---|---|
@@ -10,9 +10,8 @@ All three batches are done. Nothing more is planned until the user asks for it.
 
 ## Rules for this work
 
-- The user's vault is not changed. Results are handed over as ZIP files.
-- Hoàng is the only author of every commit. Nothing is pushed or published.
-- Only made-up data is in this folder.
+- Results are handed over as ZIP files. No real vault is changed while building or testing.
+- Only made-up data is in this repository.
 
 ## How to build and test
 
@@ -38,6 +37,7 @@ hold the icon and program details; go-winres made the .syso file.
 | plan.go, memo.go, render.go | work out every change; write nothing |
 | store.go | import, undo, backup, ZIP |
 | app.go, server.go, web/ | the page |
+| docs/read-me.md | becomes READ ME.txt in the ZIP |
 | docs/guide.html, docs/pictures/ | the guide; pack.py puts the pictures into it |
 | during_test.go, damaged_test.go, slow_test.go | notes saved during an import, spoiled exports, odd long lines |
 

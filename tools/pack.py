@@ -55,7 +55,7 @@ for name, flags in programs.items():
 with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(sys.argv[1], "w", zipfile.ZIP_DEFLATED) as z:
     for name in programs:
         z.write(root / "dist" / name, top + name)
-    z.writestr(top + "READ ME.txt", (root / "README.md").read_text(encoding="utf-8").replace("\n", "\r\n"))
+    z.writestr(top + "READ ME.txt", (root / "docs" / "read-me.md").read_text(encoding="utf-8").replace("\n", "\r\n"))
     z.writestr(top + "Guide.html", guide())
     for name in ("THIRD-PARTY-LICENSES.txt", "LICENSE"):
         z.write(root / name, top + name.removesuffix(".txt") + ".txt")
