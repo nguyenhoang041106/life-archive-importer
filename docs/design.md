@@ -4,14 +4,16 @@
 
 Old chats hold decisions, explanations and dates that are hard to find again.
 This tool turns the export files of chat services into dated, linked markdown
-notes inside an Obsidian vault. It works by fixed rules, offline, and has to
+notes for an Obsidian vault. It works by fixed rules, offline, and has to
 still work years from now with nothing else installed.
 
 ## Rules it must never break
 
 1. An export file is only ever read.
-2. Nothing in the vault changes before a preview was shown and accepted.
-3. It writes only inside its own folder of the vault.
+2. By default the vault is not touched: the notes go to a folder of the program
+   and into a ZIP. Nothing is written before a preview was shown and accepted.
+3. Writing straight into the vault is a choice. It backs up the whole vault first
+   and writes only inside the archive's own folder.
 4. A note that was edited, moved or deleted by hand is left as it is.
 5. The last import can be undone, also after a crash half way.
 6. Whatever is not understood or left out is counted and shown, not dropped silently.
@@ -42,6 +44,17 @@ still work years from now with nothing else installed.
   survives later imports.
 - Text from a chat must not act on the vault. Links, tags, tasks, comments, HTML,
   images from the internet and query blocks inside chats are turned into plain text.
+
+## The program's own folders
+
+They lie next to the program: `Put exports here`, `Made-up examples`, `Output`
+(with `Example` for the examples), `Settings` and `Backups`. When the program runs
+from inside a ZIP or its folder cannot be written, it uses
+`Documents\Life Archive Importer` instead.
+
+`Output/Life archive` is also the memory of what was imported, so it stays. An
+archive that was unzipped into the vault carries the same record with it, and
+"Straight into my vault" goes on from there.
 
 ## Several exports of the same account
 
