@@ -54,7 +54,13 @@ func NewServer(host string, a *App) *Server {
 		}
 		return a.Import(q.Number)
 	}))
-	mux.HandleFunc("POST /api/undo", s.one(func(*http.Request) (any, error) { return a.Undo() }))
+	mux.HandleFunc("POST /api/undo", s.one(func(r *http.Request) (any, error) {
+		q, err := body[struct{ Latest bool }](r)
+		if err != nil {
+			return nil, err
+		}
+		return a.Undo(q.Latest)
+	}))
 	mux.HandleFunc("POST /api/show", s.one(func(r *http.Request) (any, error) {
 		q, err := body[struct{ What string }](r)
 		if err != nil {

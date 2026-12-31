@@ -310,3 +310,56 @@ func TestSettingsMovesWhenTheProgramFolderCannotBeWritten(t *testing.T) {
 	}
 	want(t, a.base, other)
 }
+
+func TestTheExamplesDoNotGetInTheWayOfTheRealThing(t *testing.T) {
+	p := newPage(t)
+	export := claudeExport(claudeChat("a", "A", long))
+	write(t, p.base, "Made-up examples/conversations.json", export)
+	p.export(export)
+	var s State
+	p.must("/api/state", nil, &s)
+	example := s.Settings
+	example.Exports = s.Examples
+	var v Preview
+	var d Done
+	var u Undone
+	run := func(q Settings) {
+		p.must("/api/look", q, &v)
+		p.must("/api/import", map[string]int{"Number": v.Number}, &d)
+	}
+	run(example)
+	run(s.Settings)
+	want(t, d.Again, false)
+	want(t, len(everything(t, d.Folder)["Months/Archive 2026-01.md"]) > 0, true)
+
+	// Undo on the first screen takes back what that screen names, not what was
+	// looked at last.
+	p.must("/api/look", example, &v)
+	p.must("/api/undo", map[string]bool{"Latest": false}, &u)
+	want(t, u.Removed > 0, true)
+	if _, err := os.Stat(filepath.Join(p.base, "Output", "Life archive")); err == nil {
+		t.Error("the real import was not taken back")
+	}
+	if _, err := os.Stat(filepath.Join(p.base, "Output", "Example", "Life archive")); err != nil {
+		t.Error("the example was taken back", err)
+	}
+
+	// Undo after an import takes back that import.
+	run(s.Settings)
+	run(Settings{Exports: s.Examples, Folder: "Other", Short: 0, Mode: "zip"})
+	p.must("/api/undo", map[string]bool{"Latest": true}, &u)
+	if _, err := os.Stat(filepath.Join(p.base, "Output", "Example", "Other")); err == nil {
+		t.Error("the latest import was not taken back")
+	}
+
+	// A second import says so, because its ZIP would replace edited notes.
+	p.export(claudeExport(claudeChat("a", "A", long), claudeChat("b", "B", long+" more")))
+	run(s.Settings)
+	want(t, d.Again, true)
+}
+
+func TestADamagedUndoRecordDoesNotLockTheFirstScreen(t *testing.T) {
+	p := newPage(t)
+	write(t, p.base, "Output/Life archive/.importer/undo/2026-01-01 000000/journal.json", "{")
+	p.must("/api/state", nil, &State{})
+}

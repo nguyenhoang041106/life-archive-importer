@@ -120,7 +120,7 @@ for (const b of document.querySelectorAll("[data-show]")) {
 
 async function undo(where) {
   if (!await sure("Take back the last import? Notes that you changed since then are kept.", "Undo it")) return;
-  const u = await busy(() => ask("/api/undo", {}), where);
+  const u = await busy(() => ask("/api/undo", { Latest: where.id === "done" }), where);
   if (!u) return;
   const text = [`${count(u.Removed, "file")} removed and ${u.Restored.toLocaleString("en")} put back as they were.`];
   if (u.Kept) text.push(`Kept, because you changed them: ${u.Kept.join(", ")}`);
@@ -305,6 +305,7 @@ $("#write").onclick = async () => {
     text.push(`The ZIP is ${d.Zip}`, `The same notes lie unzipped in ${d.Folder}`,
       "To use them, unzip the ZIP into your vault folder. It adds one folder. Then open the note “Life archive home” in Obsidian.",
       "Keep the Output folder. The next import looks there to see what you already have.");
+    if (d.Again) text.push("Did you add an earlier ZIP to your vault and write in its notes? This ZIP would replace those notes. Choose “Straight into my vault” instead, which keeps what you wrote.");
   } else {
     text.push(`They are in ${d.Folder}`, `The backup is ${d.Backup}`, "In Obsidian, open the note “Life archive home”.");
   }

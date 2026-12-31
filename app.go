@@ -68,6 +68,7 @@ type Preview struct {
 
 type Done struct {
 	Notes               int
+	Again               bool // the archive was there before
 	Folder, Zip, Backup string
 }
 
@@ -99,6 +100,7 @@ type App struct {
 	plan   *Plan
 	root   string // the folder that holds the archive folder
 	number int
+	last   [2]string // root and folder of the import made last
 	zip    string
 	folded map[string][]string
 	memo   *Memo
@@ -199,9 +201,9 @@ func (a *App) State() (State, error) {
 			s.Suggest = dir
 		}
 	}
-	var err error
-	s.Last, err = LastImport(a.target(a.kept))
-	return s, err
+	// A record that cannot be read is reported when it is needed.
+	s.Last, _ = LastImport(a.target(a.kept))
+	return s, nil
 }
 
 // target is where an import with these settings goes.
@@ -363,9 +365,12 @@ func (a *App) Import(number int) (*Done, error) {
 	if err := p.Import(func(s string) error { a.say("Writing " + s); return nil }); err != nil {
 		return nil, err
 	}
+	a.last = [2]string{p.Root, p.Folder}
 	for _, c := range p.Changes {
 		if c.Path != recordPath {
 			d.Notes++
+		} else {
+			d.Again = c.Old != nil
 		}
 	}
 	if own {
@@ -390,12 +395,13 @@ func (a *App) freeZip(p *Plan) string {
 	}
 }
 
-// Undo takes back the last import at the place used last.
-func (a *App) Undo() (*Undone, error) {
+// Undo takes back the import made last by this window, or the last one at the
+// place that the settings name.
+func (a *App) Undo(latest bool) (*Undone, error) {
 	a.plan = nil
 	root, folder := a.target(a.kept)
-	if a.root != "" {
-		root, folder = a.root, a.ask.Folder
+	if latest && a.last[0] != "" {
+		root, folder = a.last[0], a.last[1]
 	}
 	return Undo(root, folder)
 }
@@ -412,8 +418,8 @@ func (a *App) Show(what string) error {
 			return a.show(a.zip)
 		}
 	case "output":
-		if a.root != "" {
-			return a.show(filepath.Join(a.root, filepath.FromSlash(a.ask.Folder)))
+		if a.last[0] != "" {
+			return a.show(filepath.Join(a.last[0], filepath.FromSlash(a.last[1])))
 		}
 	}
 	return errors.New("there is no such place")

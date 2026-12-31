@@ -155,7 +155,7 @@ func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
 	}
 	b := &builder{o: o, taken: map[string]string{}, disk: map[string]string{}, text: map[string]string{}, other: map[string]string{},
 		names: map[string]string{}, gone: map[string]bool{}, topicNames: map[string]string{}, plan: &Plan{Root: root, Folder: folder, day: o.Day}}
-	if err := b.look(root, folder); err != nil {
+	if err := b.look(root, folder, names != root); err != nil {
 		return nil, err
 	}
 	if names != "" && names != root {
@@ -240,8 +240,9 @@ func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
 
 const recordPath = recordDir + "/" + recordFile
 
-// look reads the names of all notes, and the archive's own notes.
-func (b *builder) look(root, folder string) error {
+// look reads the names of all notes, and the archive's own notes. A folder apart
+// from the vault may hold other archives, whose names do not matter.
+func (b *builder) look(root, folder string, apart bool) error {
 	b.record = Record{Version: 1, Zone: b.o.Zone}
 	own := filepath.Join(root, filepath.FromSlash(folder))
 	raw, err := os.ReadFile(filepath.Join(own, recordDir, recordFile))
@@ -298,7 +299,12 @@ func (b *builder) look(root, folder string) error {
 			}
 		}
 		return nil
-	})
+	}, func(dir string) bool { return apart && dir != own && isArchive(dir) })
+}
+
+func isArchive(dir string) bool {
+	_, err := os.Stat(filepath.Join(dir, recordDir, recordFile))
+	return err == nil
 }
 
 // known is the path that the record holds for a key.
@@ -317,11 +323,12 @@ func (b *builder) avoid(vault string) error {
 		}
 		b.plan.Notes++
 		return nil
-	}, true)
+	}, isArchive)
 }
 
-// walkNotes visits the markdown files that Obsidian would show.
-func walkNotes(root string, visit func(p, rel string) error, skipArchives ...bool) error {
+// walkNotes visits the markdown files that Obsidian would show, but none in the
+// folders to skip.
+func walkNotes(root string, visit func(p, rel string) error, skip func(dir string) bool) error {
 	return filepath.WalkDir(root, func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -330,13 +337,8 @@ func walkNotes(root string, visit func(p, rel string) error, skipArchives ...boo
 			return nil
 		}
 		if d.IsDir() {
-			if strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" {
+			if strings.HasPrefix(d.Name(), ".") || d.Name() == "node_modules" || skip(p) {
 				return fs.SkipDir
-			}
-			if len(skipArchives) > 0 {
-				if _, err := os.Stat(filepath.Join(p, recordDir, recordFile)); err == nil {
-					return fs.SkipDir
-				}
 			}
 			return nil
 		}
