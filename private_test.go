@@ -326,7 +326,7 @@ func TestTheCopyToShareHoldsNothingPrivate(t *testing.T) {
 	var names []string
 	for n, s := range zipNames(t, to) {
 		names = append(names, n)
-		hasNot(t, n+s, "Lan", "Messenger")
+		hasNot(t, n+s, "Lan", "Messenger", "rivate")
 	}
 	want(t, len(names), 6) // three notes and three folders
 }

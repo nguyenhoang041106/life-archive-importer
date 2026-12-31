@@ -100,5 +100,5 @@ dialog p { margin: 0 0 14px; overflow-wrap: anywhere; } #wait p { margin: 0; }
 @media (max-width: 760px) {
   #preview { height: auto; min-height: 100vh; grid-template: auto auto auto auto / 1fr; }
   #list { max-height: 55vh; border: 0; } .tools { flex-wrap: wrap; }
-  #preview > footer { position: sticky; bottom: 0; } #start .row { flex-wrap: wrap; }
+  #preview > footer { position: sticky; bottom: 0; flex-wrap: wrap; gap: 8px 20px; } #preview > footer p { flex: 1 1 100%; } #start .row { flex-wrap: wrap; }
 }

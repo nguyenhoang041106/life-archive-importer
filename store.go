@@ -12,6 +12,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -463,12 +464,12 @@ func Backup(vault, to string, now time.Time, each func(string)) (string, error) 
 		return "", errors.New("the backup cannot be kept inside the vault itself. Move this program out of the vault")
 	}
 	name := filepath.Join(to, filepath.Base(vault)+" "+now.Format("2006-01-02 150405")+".zip")
-	return name, zipFolder(vault, name, "", func(rel string) bool { return rel == ".git" }, each)
+	return name, zipFolder(vault, name, "", func(rel string) bool { return rel == ".git" }, each, nil)
 }
 
 // ZipArchive packs the archive folder, without the copies kept for undo.
 func ZipArchive(root, folder, to string) error {
-	return zipFolder(filepath.Join(root, filepath.FromSlash(folder)), to, path.Base(folder)+"/", func(rel string) bool { return rel == undoDir }, nil)
+	return zipFolder(filepath.Join(root, filepath.FromSlash(folder)), to, path.Base(folder)+"/", func(rel string) bool { return rel == undoDir }, nil, nil)
 }
 
 // ZipToShare packs the archive without the private folder and without the
@@ -476,10 +477,13 @@ func ZipArchive(root, folder, to string) error {
 func ZipToShare(root, folder, to string) error {
 	return zipFolder(filepath.Join(root, filepath.FromSlash(folder)), to, path.Base(folder)+"/", func(rel string) bool {
 		return strings.EqualFold(rel, privateDir) || rel == recordDir
-	}, nil)
+	}, nil, privateLine)
 }
 
-func zipFolder(dir, to, prefix string, skip func(string) bool, each func(string)) (err error) {
+// The line in a home or month note that leads into the private area.
+var privateLine = regexp.MustCompile(`(?m)^Private area: \[\[[^\]\n]*\]\]\r?\n(\r?\n)?`)
+
+func zipFolder(dir, to, prefix string, skip func(string) bool, each func(string), without *regexp.Regexp) (err error) {
 	if err := os.MkdirAll(filepath.Dir(to), 0o755); err != nil {
 		return err
 	}
@@ -539,6 +543,13 @@ func zipFolder(dir, to, prefix string, skip func(string) bool, each func(string)
 		}
 		defer in.Close()
 		files++
+		if without != nil && strings.HasSuffix(rel, ".md") {
+			text, err := io.ReadAll(in)
+			if err == nil {
+				_, err = w.Write(without.ReplaceAll(text, nil))
+			}
+			return err
+		}
 		_, err = io.Copy(w, in)
 		return err
 	})
