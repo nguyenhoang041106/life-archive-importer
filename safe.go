@@ -19,8 +19,10 @@ import (
 // markdown reader, and if anything is still alive the text is kept without its
 // formatting instead.
 func safe(s string, shift int) string {
-	if out := rewrite(s, shift); len(acts(out)) == 0 {
-		return out
+	if !crowded(s) {
+		if out := rewrite(s, shift); len(acts(out)) == 0 {
+			return out
+		}
 	}
 	lines := strings.Split(clean(s), "\n")
 	for i, l := range lines {
@@ -30,6 +32,25 @@ func safe(s string, shift int) string {
 		lines[i] = l
 	}
 	return strings.Join(lines, "\n")
+}
+
+// crowded tells whether one paragraph holds so many marks for bold and italic
+// that a markdown reader would take minutes to pair them.
+func crowded(s string) bool {
+	n, code := 0, false
+	for _, l := range strings.Split(s, "\n") {
+		if fenceOpen.MatchString(strings.TrimLeft(l, "> \t")) {
+			code = !code
+		}
+		if code || strings.TrimSpace(l) == "" {
+			n = 0
+			continue
+		}
+		if n += strings.Count(l, "*") + strings.Count(l, "_"); n > 10_000 {
+			return true
+		}
+	}
+	return false
 }
 
 func rewrite(s string, shift int) string {
@@ -263,7 +284,7 @@ func (w *writer) text(s string, part bool) string {
 				take(out, end)
 			} else if in, ok := between(rest, `\[`, `\]`); ok && mathsLike(in) {
 				take("$$"+mathsSafe(in)+"$$", len(in)+4)
-			} else if strings.HasPrefix(rest, `\[`) && !part && !strings.ContainsAny(rest[2:], "`$") && w.mathsAhead(`\]`) {
+			} else if strings.HasPrefix(rest, `\[`) && !part && w.mathsAhead(`\]`) && !strings.ContainsAny(rest[2:], "`$") {
 				w.maths = `\]`
 				b.WriteString("$$" + mathsSafe(rest[2:]))
 				return b.String()
@@ -305,7 +326,7 @@ func (w *writer) text(s string, part bool) string {
 		case strings.HasPrefix(rest, "$$"):
 			if in, ok := between(rest, "$$", "$$"); ok && mathsLike(in) {
 				take("$$"+mathsSafe(in)+"$$", len(in)+4)
-			} else if !part && !strings.ContainsAny(rest[2:], "`$") && w.mathsAhead("$$") {
+			} else if !part && w.mathsAhead("$$") && !strings.ContainsAny(rest[2:], "`$") {
 				w.maths = "$$"
 				b.WriteString("$$" + mathsSafe(rest[2:]))
 				return b.String()
