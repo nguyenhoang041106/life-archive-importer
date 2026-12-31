@@ -14,8 +14,9 @@ type work struct {
 	secrets             int
 	commands            bool // see Row
 	topics              []string
-	short               string // the whole chat, when it is short
-	messages, documents string // the parts of a long chat's note
+	short               string               // the whole chat, when it is short
+	messages, documents string               // the parts of a long chat's note
+	parts               map[string]*partWork // the months of a private chat
 }
 
 // Memo keeps this work for the next plan, so that a tick in the preview is
@@ -60,6 +61,15 @@ func (b *builder) do(c *Chat) *work {
 	if b.o.HideSecrets {
 		w.chat, w.secrets = c.withoutSecrets()
 		c = w.chat
+	}
+	if c.Private() {
+		if c.Service != photos {
+			w.parts = b.parts(c)
+			for _, p := range w.parts {
+				w.commands = w.commands || strings.Contains(p.text, "<%")
+			}
+		}
+		return w
 	}
 	w.topics = topicsOf(c, b.o.Topics)
 	simple := len(c.Docs) == 0

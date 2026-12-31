@@ -52,6 +52,10 @@ type Record struct {
 	Chats   map[string]*Kept  `json:"chats"`
 	Lists   map[string]string `json:"lists"`              // paths of the month, topic and home notes
 	LeftOut map[string]bool   `json:"left_out,omitempty"` // chats that were unticked
+
+	// Only with private notes, from version 2 on.
+	Talks  map[string]*Talk   `json:"talks,omitempty"`
+	Photos map[string][]*Shot `json:"photos,omitempty"` // by month
 }
 
 type Options struct {
@@ -59,6 +63,7 @@ type Options struct {
 	Zone        int
 	Short       int // chats below this many characters stay in the month note
 	HideSecrets bool
+	CopyPhotos  bool            // into the private folder, so that notes show them
 	Replace     bool            // write over notes that were changed by hand
 	Restore     bool            // bring back notes that were deleted
 	Pick        map[string]bool // ticks that differ from the usual choice
@@ -75,6 +80,7 @@ type Row struct {
 	Service  string   `json:"service"`
 	Title    string   `json:"title"`
 	Day      string   `json:"day"`
+	Last     string   `json:"last"`
 	Messages int      `json:"messages"`
 	State    string   `json:"state"`
 	Take     bool     `json:"take"`
@@ -92,16 +98,20 @@ type Change struct {
 	Text   string
 	Old    *string // what is there now; nil for a new file
 	Remove bool
+	From   *Photo // copied to Path instead of Text
 }
 
 type Plan struct {
-	Root    string // the folder that holds the archive folder
-	Folder  string
-	Rows    []Row
-	Changes []Change
-	Aside   []string // lists that were changed by hand and stay as they are
-	Notes   int      // notes in the vault outside the archive
-	day     string
+	Root     string // the folder that holds the archive folder
+	Folder   string
+	Rows     []Row
+	Changes  []Change
+	Aside    []string // lists that were changed by hand and stay as they are
+	Notes    int      // notes in the vault outside the archive
+	Fuller   int      // months of messages of which the archive has more than the exports
+	Copies   int      // photos that are copied
+	CopySize int64
+	day      string
 }
 
 type builder struct {
@@ -118,6 +128,18 @@ type builder struct {
 	topicNames map[string]string
 	memo       map[*Chat]*work
 	plan       *Plan
+
+	// For private notes.
+	files         map[string]int64  // copies of photos there are, in lower case
+	newFiles      map[string]bool   // those among them that this plan adds
+	copied        map[*Photo]string // the name of the copy
+	match         map[*Chat]string  // key in the record
+	talkOf        map[string]string // the same by the chat's key
+	fresh         []freshTalk
+	freshPhotos   map[string]*Row
+	talks         []*Talk
+	privateMonths []string
+	privateTopics map[string]string
 }
 
 func topicKey(name string) string {
@@ -154,7 +176,8 @@ func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
 		o.ListFormat = defaultListFormat
 	}
 	b := &builder{o: o, taken: map[string]string{}, disk: map[string]string{}, text: map[string]string{}, other: map[string]string{},
-		names: map[string]string{}, gone: map[string]bool{}, topicNames: map[string]string{}, plan: &Plan{Root: root, Folder: folder, day: o.Day}}
+		names: map[string]string{}, gone: map[string]bool{}, topicNames: map[string]string{},
+		files: map[string]int64{}, newFiles: map[string]bool{}, copied: map[*Photo]string{}, freshPhotos: map[string]*Row{}, plan: &Plan{Root: root, Folder: folder, day: o.Day}}
 	if err := b.look(root, folder, names != root); err != nil {
 		return nil, err
 	}
@@ -172,9 +195,39 @@ func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
 	for _, c := range chats {
 		titles[c.Key()] = c.Title
 	}
+	b.plan.Rows = make([]Row, len(chats))
+	b.same(chats)
+	seen := map[string]bool{}
 	for _, c := range chats {
+		for _, p := range c.Photos {
+			seen[p.Path+"\n"+p.In] = true
+			for _, s := range p.Also {
+				seen[strings.Replace(s, " / ", "\n", 1)] = true
+			}
+		}
+	}
+	// Photos come first, because messages show the copies of them.
+	for _, service := range []string{photos, messenger, posts} {
+		for i, c := range chats {
+			if c.Service != service {
+				continue
+			}
+			w, row := b.memo[c], &b.plan.Rows[i]
+			*row = Row{Key: c.Key(), Service: c.Service, Title: w.chat.Title, Day: b.day(c.Started), Last: b.day(c.Last), Messages: len(c.Messages),
+				Unknown: counts(c.Unknown), Commands: w.commands, Secrets: w.secrets}
+			if service == photos {
+				b.takePhotos(c, row, seen)
+			} else {
+				b.takeTalk(c, w, row)
+			}
+		}
+	}
+	for i, c := range chats {
+		if c.Private() {
+			continue
+		}
 		key, w := c.Key(), b.memo[c]
-		row := Row{Key: key, Service: c.Service, Day: b.day(c.Started), Messages: len(c.Messages), Unknown: counts(c.Unknown), Commands: w.commands, Copy: titles[c.Twin]}
+		row := Row{Key: key, Service: c.Service, Day: b.day(c.Started), Last: b.day(c.Last), Messages: len(c.Messages), Unknown: counts(c.Unknown), Commands: w.commands, Copy: titles[c.Twin]}
 		if o.HideSecrets {
 			row.Secrets = w.secrets
 			row.Copy, _ = noSecrets(row.Copy)
@@ -205,7 +258,7 @@ func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
 			row.State = "left out"
 			b.record.LeftOut[key] = true
 		}
-		b.plan.Rows = append(b.plan.Rows, row)
+		b.plan.Rows[i] = row
 	}
 
 	all := b.allKept()
@@ -224,7 +277,8 @@ func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
 			row.State = state
 		}
 	}
-	if len(all) > 0 {
+	b.privateNotes()
+	if len(all) > 0 || b.hasPrivate() {
 		b.lists(all)
 	}
 	if err := b.keepRecord(); err != nil {
@@ -250,7 +304,7 @@ func (b *builder) look(root, folder string, apart bool) error {
 		if err := json.Unmarshal(raw, &b.record); err != nil {
 			return fmt.Errorf("the record of earlier imports is damaged (%s). Undo the last import or put the file back from a backup", filepath.Join(own, recordDir, recordFile))
 		}
-		if b.record.Version != 1 {
+		if b.record.Version != 1 && b.record.Version != 2 {
 			return errors.New("this archive was made by a newer version of the program")
 		}
 		b.text[recordPath] = string(raw)
@@ -273,8 +327,39 @@ func (b *builder) look(root, folder string, apart bool) error {
 		}
 		k.Key = key
 	}
+	if b.record.Talks == nil {
+		b.record.Talks = map[string]*Talk{}
+	}
+	if b.record.Photos == nil {
+		b.record.Photos = map[string][]*Shot{}
+	}
+	for key, t := range b.record.Talks {
+		if t == nil || len(t.Parts) == 0 {
+			delete(b.record.Talks, key)
+			continue
+		}
+		t.Key = key
+	}
 	if _, err := os.Stat(root); errors.Is(err, fs.ErrNotExist) {
 		return nil
+	}
+	copies := filepath.Join(own, privateDir, "Photos")
+	if err := filepath.WalkDir(copies, func(p string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil
+		}
+		if err != nil || d.IsDir() || strings.EqualFold(filepath.Ext(p), ".md") {
+			return err
+		}
+		info, err := d.Info()
+		if err != nil {
+			return err
+		}
+		rel, err := filepath.Rel(own, p)
+		b.files[strings.ToLower(filepath.ToSlash(rel))] = info.Size()
+		return err
+	}); err != nil {
+		return err
 	}
 	return walkNotes(root, func(p, rel string) error {
 		name := strings.TrimSuffix(path.Base(rel), path.Ext(rel))
@@ -451,7 +536,7 @@ func (b *builder) nameEverything(all []*Kept) {
 	sort.Strings(b.months)
 	lists := map[string]string{}
 	set := func(key, dir, name string) { lists[key] = b.place(key, dir, name) }
-	if len(all) > 0 {
+	if len(all) > 0 || b.hasPrivate() {
 		set("home:", "", "Life archive home")
 	}
 	for _, m := range b.months {
@@ -475,6 +560,7 @@ func (b *builder) nameEverything(all []*Kept) {
 		}
 		k.Path = b.place(k.Key, "Chats/"+k.first(), when+" "+fileName(k.Title))
 	}
+	b.namePrivate(set)
 	// A list that no chat belongs to any more is taken away, unless it was
 	// changed by hand or holds notes of the reader's own.
 	for key, p := range b.record.Lists {
@@ -542,12 +628,16 @@ func (b *builder) lists(all []*Kept) {
 }
 
 func (b *builder) keepRecord() error {
+	b.record.Version = 1
+	if b.hasPrivate() {
+		b.record.Version = 2
+	}
 	raw, err := json.MarshalIndent(b.record, "", " ")
 	if err != nil {
 		return err
 	}
 	have, here := b.text[recordPath]
-	if here && have == string(raw) || !here && len(b.record.Chats) == 0 {
+	if here && have == string(raw) || !here && len(b.record.Chats) == 0 && !b.hasPrivate() {
 		return nil
 	}
 	c := Change{Path: recordPath, Text: string(raw)}

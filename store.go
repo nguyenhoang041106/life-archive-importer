@@ -36,7 +36,8 @@ type step struct {
 	Path   string `json:"path"`
 	Old    string `json:"old,omitempty"` // name of the copy of what was there
 	OldSum string `json:"old_sum,omitempty"`
-	Sum    string `json:"sum,omitempty"` // of what the import writes; empty when it removes
+	Sum    string `json:"sum,omitempty"`   // of what the import writes; empty when it removes
+	Photo  bool   `json:"photo,omitempty"` // a copy of a photo; its sum is known once the import is done
 }
 
 // Import is one import that can be undone.
@@ -86,6 +87,10 @@ func openArchive(root, folder string, create bool) (*os.Root, error) {
 
 // put writes a file whole or not at all.
 func put(r *os.Root, name, text string, sync bool) error {
+	return putFrom(r, name, strings.NewReader(text), sync)
+}
+
+func putFrom(r *os.Root, name string, from io.Reader, sync bool) error {
 	if err := r.MkdirAll(path.Dir(name), 0o755); err != nil {
 		return err
 	}
@@ -94,7 +99,7 @@ func put(r *os.Root, name, text string, sync bool) error {
 	if err != nil {
 		return err
 	}
-	_, err = f.WriteString(text)
+	_, err = io.Copy(f, from)
 	if err == nil && sync {
 		err = f.Sync()
 	}
@@ -226,6 +231,12 @@ func (p *Plan) Import(each func(string) error) error {
 
 func (p *Plan) begin(r *os.Root, each func(string) error) error {
 	for _, c := range p.Changes {
+		if c.From != nil {
+			if _, err := r.Lstat(c.Path); !errors.Is(err, fs.ErrNotExist) {
+				return fmt.Errorf("%s was added after the preview was made. Nothing was written. Make the preview again", c.Path)
+			}
+			continue
+		}
 		now, here, err := get(r, c.Path)
 		if err != nil {
 			return err
@@ -247,8 +258,8 @@ func (p *Plan) begin(r *os.Root, each func(string) error) error {
 	}
 	j := &journal{}
 	for i, c := range p.Changes {
-		s := step{Path: c.Path}
-		if !c.Remove {
+		s := step{Path: c.Path, Photo: c.From != nil}
+		if !c.Remove && !s.Photo {
 			s.Sum = sum(c.Text)
 		}
 		if c.Old != nil {
@@ -265,11 +276,16 @@ func (p *Plan) begin(r *os.Root, each func(string) error) error {
 		return err
 	}
 	err = func() error {
-		for _, c := range p.Changes {
+		for i, c := range p.Changes {
 			if err := each(c.Path); err != nil {
 				return err
 			}
-			if c.Remove {
+			if c.From != nil {
+				var err error
+				if j.Files[i].Sum, err = copyPhoto(r, c); err != nil {
+					return err
+				}
+			} else if c.Remove {
 				if err := r.Remove(c.Path); err != nil {
 					return err
 				}
@@ -290,6 +306,42 @@ func (p *Plan) begin(r *os.Root, each func(string) error) error {
 		r.RemoveAll(path.Join(undoDir, names[0]))
 	}
 	return nil
+}
+
+// copyPhoto returns the check sum of the bytes it wrote.
+func copyPhoto(r *os.Root, c Change) (string, error) {
+	in, err := c.From.Open()
+	if err != nil {
+		return "", fmt.Errorf("the photo %s cannot be read: %w", c.From.place(), err)
+	}
+	defer in.Close()
+	h := sha256.New()
+	if err := putFrom(r, c.Path, io.TeeReader(in, h), false); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(h.Sum(nil)), nil
+}
+
+func undoPhoto(r *os.Root, s step, u *Undone) error {
+	f, err := r.Open(s.Path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil {
+		return err
+	}
+	h := sha256.New()
+	_, err = io.Copy(h, f)
+	f.Close()
+	if err != nil {
+		return err
+	}
+	if s.Sum != "" && hex.EncodeToString(h.Sum(nil)) != s.Sum {
+		u.Kept = append(u.Kept, s.Path)
+		return nil
+	}
+	u.Removed++
+	return r.Remove(s.Path)
 }
 
 // Undo takes back the last import, finished or not. Text written by hand since
@@ -334,6 +386,12 @@ func undo(r *os.Root) (*Undone, error) {
 	u := &Undone{}
 	for _, s := range j.Files {
 		r.Remove(path.Join(path.Dir(s.Path), unfinished))
+		if s.Photo {
+			if err := undoPhoto(r, s, u); err != nil {
+				return nil, err
+			}
+			continue
+		}
 		now, here, err := get(r, s.Path)
 		if err != nil {
 			return nil, err
@@ -379,7 +437,7 @@ func undo(r *os.Root) (*Undone, error) {
 func tidy(root, folder string) {
 	own := filepath.Join(root, filepath.FromSlash(folder))
 	var dirs []string
-	for _, d := range []string{"Chats", "Months", "Topics", recordDir} {
+	for _, d := range []string{"Chats", "Months", "Topics", privateDir, recordDir} {
 		filepath.WalkDir(filepath.Join(own, d), func(p string, e fs.DirEntry, err error) error {
 			if err == nil && e.IsDir() {
 				dirs = append(dirs, p)
@@ -411,6 +469,14 @@ func Backup(vault, to string, now time.Time, each func(string)) (string, error) 
 // ZipArchive packs the archive folder, without the copies kept for undo.
 func ZipArchive(root, folder, to string) error {
 	return zipFolder(filepath.Join(root, filepath.FromSlash(folder)), to, path.Base(folder)+"/", func(rel string) bool { return rel == undoDir }, nil)
+}
+
+// ZipToShare packs the archive without the private folder and without the
+// record, which knows its names too.
+func ZipToShare(root, folder, to string) error {
+	return zipFolder(filepath.Join(root, filepath.FromSlash(folder)), to, path.Base(folder)+"/", func(rel string) bool {
+		return strings.EqualFold(rel, privateDir) || rel == recordDir
+	}, nil)
 }
 
 func zipFolder(dir, to, prefix string, skip func(string) bool, each func(string)) (err error) {

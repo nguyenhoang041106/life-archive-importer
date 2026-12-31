@@ -299,7 +299,7 @@ func (b *builder) monthNote(m string, all []*Kept) string {
 		}
 		days = append(days, line)
 	}
-	body := plural(n, "chat") + ".\n"
+	body := plural(n, "chat") + "." + b.privateArea("pmonth:"+m) + "\n"
 	if len(on) > 0 {
 		body += "\n## Went on this month\n\n" + strings.Join(on, "\n") + "\n"
 	}
@@ -317,6 +317,14 @@ func (b *builder) monthNote(m string, all []*Kept) string {
 		}
 	}
 	return b.listNote("month", b.name("month:"+m), related, body)
+}
+
+// privateArea leads to a private note, if there is one, and says nothing of it.
+func (b *builder) privateArea(key string) string {
+	if b.names[key] == "" {
+		return ""
+	}
+	return "\n\nPrivate area: " + b.link(key, "")
 }
 
 func (b *builder) topicNote(key string, all []*Kept) string {
@@ -354,7 +362,10 @@ func (b *builder) homeNote(all []*Kept) string {
 			}
 		}
 	}
-	body := plural(len(all), "chat") + ": " + counts(service) + ". Times are " + zoneName(b.record.Zone) + ".\n\n## Months\n"
+	if len(all) == 0 {
+		return b.listNote("home", b.name("home:"), "", strings.TrimSpace(b.privateArea("phome:")))
+	}
+	body := plural(len(all), "chat") + ": " + counts(service) + ". Times are " + zoneName(b.record.Zone) + "." + b.privateArea("phome:") + "\n\n## Months\n"
 	year := ""
 	for i := len(b.months) - 1; i >= 0; i-- {
 		m := b.months[i]
