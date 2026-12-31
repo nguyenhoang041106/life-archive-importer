@@ -150,7 +150,7 @@ $("#again").onclick = () => start();
 // The preview
 const states = {
   "new": "New", "changed": "Has new messages or a new layout", "same": "Already in the archive", "edited": "Edited by you, stays as it is",
-  "deleted": "Deleted by you, stays away", "moved": "Moved by you, updated where it is", "copy": "Same words as another chat", "left out": "Left out by you",
+  "deleted": "Deleted by you, stays away", "moved": "Moved out of the archive by you, stays as it is", "copy": "Same words as another chat", "left out": "Left out by you",
   "request": "Message request, left out unless you tick it",
 };
 function notices(v) {

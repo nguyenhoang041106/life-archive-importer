@@ -1,0 +1,222 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Life Archive Importer: guide</title>
+<style>
+:root { color-scheme: light dark; --bg: #fff; --side: #f4f6f9; --text: #1b222b; --soft: #5a6573; --line: #dbe0e7; --accent: #24527e; --code: #edf1f5; --note: #fff6dd; }
+@media (prefers-color-scheme: dark) { :root { --bg: #15191e; --side: #1c2127; --text: #e4e9ee; --soft: #9eaab7; --line: #313942; --accent: #92bfe9; --code: #232a32; --note: #302a1a; } }
+* { box-sizing: border-box; }
+html { scroll-padding-top: 1rem; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 17px/1.6 "Segoe UI", system-ui, sans-serif; }
+main { max-width: 46rem; margin: 0 auto; padding: 5vh 1.4rem 5rem; }
+h1 { margin: 0; font-size: 2rem; line-height: 1.2; }
+.lead { margin: .5rem 0 1.6rem; color: var(--soft); font-size: 1.1rem; }
+h2 { margin: 3rem 0 .6rem; padding-top: 1rem; border-top: 1px solid var(--line); font-size: 1.4rem; line-height: 1.3; }
+h3 { margin: 1.7rem 0 .3rem; font-size: 1.08rem; }
+p, ul, ol { margin: .6rem 0; }
+li { margin: .3rem 0; }
+a { color: var(--accent); }
+img { display: block; width: 100%; height: auto; border: 1px solid var(--line); border-radius: 10px; }
+img.small { max-width: 26rem; }
+figure { margin: 1.2rem 0; }
+figcaption { margin-top: .4rem; color: var(--soft); font-size: .9rem; }
+nav { padding: .8rem 1.2rem; background: var(--side); border: 1px solid var(--line); border-radius: 10px; }
+nav li { margin: 0; padding: .15rem 0; }
+nav ol { margin: 0; padding-left: 1.4rem; columns: 2; column-gap: 2rem; }
+code, pre { background: var(--code); border-radius: 5px; font: .88em/1.5 Consolas, "Cascadia Mono", monospace; }
+code { padding: 1px 5px; }
+pre { padding: .9rem 1.1rem; overflow-x: auto; border-radius: 10px; }
+.care { padding: .7rem 1.1rem; background: var(--note); border-radius: 10px; }
+dt { margin-top: 1.2rem; font-weight: 600; }
+dd { margin: .2rem 0 0; }
+@media (max-width: 640px) { nav ol { columns: 1; } }
+@media print { h2 { break-after: avoid; } figure, dt { break-inside: avoid; } body { font-size: 11pt; } }
+</style>
+</head>
+<body>
+<main>
+<h1>Life Archive Importer</h1>
+<p class="lead">Your old chats, messages and photos as dated, linked notes in Obsidian. This guide works offline, like the program.</p>
+
+<nav aria-label="Contents"><ol>
+<li><a href="#idea">What you get</a></li>
+<li><a href="#try">Try it in five minutes</a></li>
+<li><a href="#exports">Get your own exports</a></li>
+<li><a href="#preview">Look at the preview</a></li>
+<li><a href="#write">Write the notes</a></li>
+<li><a href="#vault">Bring them into your vault</a></li>
+<li><a href="#read">Find your way around</a></li>
+<li><a href="#private">Other people’s messages</a></li>
+<li><a href="#photos">Photos</a></li>
+<li><a href="#later">Later imports, your own words</a></li>
+<li><a href="#undo">Undo and backups</a></li>
+<li><a href="#settings">Change topics and layout</a></li>
+<li><a href="#help">When something goes wrong</a></li>
+<li><a href="#remove">Remove it</a></li>
+</ol></nav>
+
+<h2 id="idea">What you get</h2>
+<p>Claude, ChatGPT and Facebook each let you download what they keep about you. Those downloads are hard to read. This program turns them into notes: one for each longer chat, one for each month, one for each topic, one for each person you wrote with, and one for each month of photos. They link to each other, and Obsidian’s search finds every word.</p>
+<ul>
+<li>It works by fixed rules. There is no AI in it, it needs no internet, and it asks for no account. It will do the same in five years.</li>
+<li>It never changes a download or a photo.</li>
+<li>It shows you everything before it writes anything.</li>
+<li>Your vault stays as it is until you decide otherwise.</li>
+</ul>
+
+<h2 id="try">Try it in five minutes</h2>
+<p>You need no export for this. Made-up examples come with the program.</p>
+<ol>
+<li>Unzip the whole folder to a place outside your vault, for example Documents. Do not start the program from inside the ZIP.</li>
+<li>Double-click <b>LifeArchiveImporter.exe</b>. The program is not signed, so Windows may show a blue warning the first time. Press <b>More info</b>, then <b>Run anyway</b>.</li>
+<li>Press <b>Try it with made-up examples</b>.</li>
+<li>Look through the preview, then press the <b>Write</b> button at the bottom right.</li>
+</ol>
+<figure><img src="pictures/start.png" alt="The first screen, with the folder for exports, the folder for photos and the place for the notes"><figcaption>The first screen.</figcaption></figure>
+<p>The examples have an output folder of their own, so they never mix with your real notes. If you only want to see the result, open the folder <b>Example result</b> as a vault in Obsidian.</p>
+
+<h2 id="exports">Get your own exports</h2>
+<p>Any one of these is enough, and you can add the others months later. The menus of these services move now and then, so a name may differ a little.</p>
+<h3>Claude</h3>
+<p>Settings, <b>Privacy</b>, <b>Export data</b>. A mail brings the download link.</p>
+<h3>ChatGPT</h3>
+<p>Settings, <b>Data controls</b>, <b>Export data</b>. A mail brings the download link.</p>
+<h3>Facebook and Messenger</h3>
+<ol>
+<li>Settings, <b>Accounts Center</b>, <b>Your information and permissions</b>, <b>Export your information</b>, <b>Export to device</b>.</li>
+<li>Choose the format <b>JSON</b>. The usual choice, HTML, cannot be read by this program.</li>
+<li>Choose the date range <b>All time</b> and a high media quality.</li>
+<li>Wait. It can take hours or days, and it may come as several ZIP files. Download all of them.</li>
+</ol>
+<p>Encrypted Messenger chats are not in that download. In Messenger, open <b>Privacy and safety</b>, <b>End-to-end encrypted chats</b>, <b>Message storage</b>, <b>Download secure storage data</b>.</p>
+<h3>Then</h3>
+<p>Put the ZIP files, as they are, into the folder <b>Put exports here</b>. The button <b>Open the usual folder</b> on the first screen opens it.</p>
+<p class="care">These files hold your private life in plain text. Do not send them to anyone, and do not keep them inside the vault, because your vault’s sync and backups would carry them along.</p>
+
+<h2 id="preview">Look at the preview</h2>
+<p>Press <b>Show the preview</b>. Nothing is written yet. A few hundred thousand messages take some seconds.</p>
+<figure><img src="pictures/preview.png" alt="The preview with a list of chats on the left and one chat on the right"><figcaption>Left: everything that was found, newest first. Right: the chat you picked.</figcaption></figure>
+<ul>
+<li><b>Untick</b> what you do not want. The program remembers it for later imports.</li>
+<li><b>Search</b> looks through every word of every chat and message. You can leave out the accents.</li>
+<li><b>Tick all of these</b> and <b>Untick all of these</b> work on the lines that are shown. So you can search for a word, or pick one service or month, and untick all of it at once.</li>
+<li><b>What was left out or needs a look</b> tells you about double copies, damaged files, parts the program does not know, and passwords it took out.</li>
+</ul>
+<figure><img src="pictures/search.png" alt="A search for bao cao that finds Báo cáo in a group chat"><figcaption>A search for “bao cao” also finds “Báo cáo”.</figcaption></figure>
+<p>Press <b>Note as it will be written</b> to see the exact text of the note.</p>
+<figure><img src="pictures/note.png" alt="The text of a note as it will be written"></figure>
+
+<h2 id="write">Write the notes</h2>
+<p>The Write button says how many notes it will write. Afterwards you see where they are:</p>
+<figure><img src="pictures/done.png" alt="The last screen, with the place of the ZIP and buttons to share and undo"></figure>
+<p>You get a folder, <code>Output\Life archive</code>, and the same notes as a ZIP. Keep the Output folder. The next import looks there to see what you already have.</p>
+
+<h2 id="vault">Bring them into your vault</h2>
+<h3>The careful way, for the first time</h3>
+<ol>
+<li>Open <code>Output</code> as a vault of its own in Obsidian (<b>Open folder as vault</b>) and look around.</li>
+<li>When you like it, make a backup of your real vault.</li>
+<li>Unzip the ZIP into your vault folder. It adds one folder, <b>Life archive</b>, and changes nothing else.</li>
+<li>Open the note <b>Life archive home</b>.</li>
+</ol>
+<p>If the archive is too much for your graph, add this to the graph’s search filter: <code>-path:"Life archive"</code></p>
+<h3>Straight into the vault</h3>
+<p>Once you know that you want the archive there, choose <b>Straight into my vault</b> on the first screen. It is the better choice for every import after the first, because it keeps what you wrote in the notes. A ZIP on top of an older archive would replace those notes.</p>
+<figure><img class="small" src="pictures/vault.png" alt="The question before the program writes into the vault"></figure>
+<p>The program first copies the whole vault into a ZIP in the folder <b>Backups</b> and reads it back to check it. If that fails, it writes nothing. Then it writes only inside the archive folder. Git’s own folder, <code>.git</code>, is not in the backup.</p>
+
+<h2 id="read">Find your way around</h2>
+<pre>Life archive
+  Life archive home       start here
+  Months                  every chat of a month, day by day
+  Topics                  chats on Music, Study, Electronics and so on
+  Chats                   one note for each longer chat
+  Private                 people, messages, photos</pre>
+<ul>
+<li><b>By date:</b> open a month. Every note of a chat also has its date in its name and in its properties.</li>
+<li><b>By word:</b> use Obsidian’s search. For chats only, add <code>path:"Life archive/Chats"</code></li>
+<li><b>By person:</b> type the name in Obsidian’s quick switcher (Ctrl+O).</li>
+<li><b>Back to the original:</b> the end of each note says which file it came from, and a chat from Claude or ChatGPT has a link that opens it there.</li>
+</ul>
+<p>Chats under 600 characters have no note of their own. They stand inside the month. Topics come from a list of words, so take them as a rough guide.</p>
+
+<h2 id="private">Other people’s messages</h2>
+<p>Everything from Facebook and every photo goes into the folder <b>Private</b>. Notes outside it say only that there is a private note for a month, never who wrote or what.</p>
+<ul>
+<li>Each person has a note with your first and last message, the months, and the groups you share.</li>
+<li>Message requests from strangers are left out unless you tick them.</li>
+<li>To give the archive to someone, or to an AI, press <b>Make a copy to share</b> on the last screen. That ZIP has no private folder in it. The usual ZIP does.</li>
+<li>The program takes out the usual kinds of passwords, keys and card numbers. It cannot find every one, so look before you share.</li>
+</ul>
+<p class="care">If your vault is synced or backed up online, the private folder goes along. Decide first whether you want that. To keep it apart, untick all Messenger, Facebook and Photos lines in the preview, or leave the Private folder out when you unzip.</p>
+
+<h2 id="photos">Photos</h2>
+<p>Type the folder with your photos on the first screen. This also works without any export. You get one note for each month, with the photos listed by day.</p>
+<figure><img src="pictures/photos.png" alt="A month of photos in the preview"></figure>
+<ul>
+<li><b>Usually</b> the photos stay where they are and the notes link to them. The links break when you move the photos.</li>
+<li><b>Copy photos into the archive</b>, under More choices, makes the pictures show inside the notes. The archive then grows by their size.</li>
+<li>Exact copies are listed once, with the place of each copy. Nothing is deleted.</li>
+<li>The date comes from Facebook, from the picture itself, or from its file name. Photos without any of them are listed as undated. For videos, the date inside the file is not read.</li>
+</ul>
+
+<h2 id="later">Later imports, your own words</h2>
+<p>Download new exports whenever you like, put them into <b>Put exports here</b> and import again. The old files may stay or go. The program recognises each chat and message, so nothing comes in twice, and a new export that covers less never makes your archive poorer.</p>
+<p>Each note ends with a line that says so. <b>Write your own words below that line</b> and they stay for good.</p>
+<ul>
+<li>A note you changed above the line is left as it is from then on.</li>
+<li>A note you deleted stays away.</li>
+<li>A note you moved inside the archive folder is found and updated there. One you moved out of it stays as it is.</li>
+<li>To change your mind, tick <b>Write over notes I edited</b> or <b>Bring back notes I deleted</b> under More choices. Both hold for one import.</li>
+</ul>
+
+<h2 id="undo">Undo and backups</h2>
+<p><b>Undo this import</b> on the last screen, or <b>Undo the last import</b> on the first one, puts every note back as it was. You can go back five imports, one at a time. Notes you changed since then are kept.</p>
+<p>If the computer switches off in the middle of an import, start the program again. It tells you that the import stopped half way and offers to undo it.</p>
+<p>The backups of your vault lie in the folder <b>Backups</b>. To go back to one by hand, unzip it into an empty folder and open that in Obsidian. The program never deletes old backups, so remove those you no longer need.</p>
+
+<h2 id="settings">Change topics and layout</h2>
+<figure><img class="small" src="pictures/choices.png" alt="More choices: name of the folder, short chats, secrets, photos, your name, edited and deleted notes"></figure>
+<p>The rest is in the folder <b>Settings</b>, as plain text files that open in Notepad:</p>
+<ul>
+<li><b>topics.txt</b>: each line is a topic, a colon, and the words that point to it. Add your own subjects here.</li>
+<li><b>chat note.md</b> and <b>list note.md</b>: the layout of the notes.</li>
+</ul>
+<p>The next import uses them for every chat in the exports you give it. Delete a file to get the usual one back.</p>
+
+<h2 id="help">When something goes wrong</h2>
+<dl>
+<dt>Nothing opens</dt>
+<dd>Start <b>LifeArchiveImporter-messages.exe</b>. It is the same program with a black window that says what is wrong and shows an address you can open in any browser. The window of the program is Microsoft Edge without its bars.</dd>
+<dt>“The program has stopped. Start it again.”</dt>
+<dd>The program ends by itself some seconds after its window is closed. Close this window and start it again. Nothing is lost.</dd>
+<dt>“This Facebook export is in HTML”</dt>
+<dd>Ask Facebook for the export again and choose JSON.</dd>
+<dt>“This holds only download links, not your chats”</dt>
+<dd>The file you put in is a list of links. Download the ZIP files it names and use those. The links stop working after about a day.</dd>
+<dt>“This ZIP cannot be opened” or “The file is damaged after chat …”</dt>
+<dd>The download probably stopped early. Download it again. What could be read is in the preview.</dd>
+<dt>My own messages do not say “You”</dt>
+<dd>Go back and write your Facebook name under <b>More choices</b>.</dd>
+<dt>“… was changed while the import ran, so the import stopped”</dt>
+<dd>A note was saved in Obsidian, or by a sync program, at the same moment. Your change is safe and everything else was put back. Make the preview again. It helps to close Obsidian during an import.</dd>
+<dt>“… cannot be written. Another program may have it open, or the disk may be full”</dt>
+<dd>Close Obsidian and pause OneDrive or another sync program, check the free space, and try again.</dd>
+<dt>“The last import stopped half way”</dt>
+<dd>Press <b>Undo the last import</b> on the first screen, then make the preview again.</dd>
+<dt>“This program lies inside the vault”</dt>
+<dd>Move the whole folder of the program out of the vault. Otherwise each backup would hold all the older ones.</dd>
+<dt>“The settings file … cannot be used”</dt>
+<dd>A file in the folder Settings has a mistake in it. Correct it, or delete it to get the usual one back.</dd>
+<dt>A note is about Templater</dt>
+<dd>One of your chats holds code that the Obsidian plugin Templater would run. If you use Templater, turn off <b>Trigger Templater on new file creation</b> before you add the notes.</dd>
+</dl>
+
+<h2 id="remove">Remove it</h2>
+<p>To take the archive out of your vault, delete the folder <b>Life archive</b> there. Words you wrote in those notes go with it, so copy them first. To remove the program, delete its folder. It installs nothing and leaves nothing behind in Windows. Copy your archive and your backups out of <b>Output</b> and <b>Backups</b> before that, if you still want them.</p>
+<p>If the program could not write to its own folder, its settings and output are in <code>Documents\Life Archive Importer</code>. The first screen shows the place at the bottom.</p>
+</main>
+</body>
+</html>

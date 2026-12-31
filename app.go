@@ -19,7 +19,7 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-const version = "0.2.0"
+const version = "1.0.0"
 
 const (
 	exportsDir  = "Put exports here"

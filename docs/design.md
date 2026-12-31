@@ -45,7 +45,7 @@ still work years from now with nothing else installed.
 - Text from a chat must not act on the vault. Links, tags, tasks, comments, HTML,
   images from the internet and query blocks inside chats are turned into plain text.
 
-## Facebook messages, people and photos (version 0.2.0)
+## Facebook messages, people and photos
 
 Ways to keep other people's messages apart:
 
@@ -94,13 +94,25 @@ from inside a ZIP or its folder cannot be written, it uses
 archive that was unzipped into the vault carries the same record with it, and
 "Straight into my vault" goes on from there.
 
+## Notes that are saved while an import runs
+
+Obsidian or a sync program may save a note at the moment the import replaces it.
+So each note is compared with the preview once more right before it is replaced. Its
+old file also stays reachable in the undo folder until the import is done, and is
+compared again at the end, because an editor that had it open may still have
+written to it. If anything changed, the import stops, everything it did is taken
+back, and the change is kept.
+
+An import that was cut off, for example by a power cut, has to be undone before the
+next preview.
+
 ## Several exports of the same account
 
 A later export holds the older chats again. A chat is recognised by its service
 and id. The newest copy wins, a chat missing from the newer export stays, and only
 notes whose text changed are written again.
 
-## Batches
+## Batches (all done)
 
 1. Claude and ChatGPT chats, preview, import, undo.
 2. Facebook messages (in a private area, with a note per person) and photos.

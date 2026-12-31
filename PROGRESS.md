@@ -1,12 +1,12 @@
 # Progress
 
-Three batches at most. Stop after each one and wait for the user's word.
+All three batches are done. Nothing more is planned until the user asks for it.
 
 | Batch | What | State |
 |---|---|---|
 | 1 | Claude and ChatGPT chats, preview, search, import, undo | done, version 0.1.0 |
 | 2 | Facebook messages with people notes in a private area, and photos | done, version 0.2.0 |
-| 3 | guide, final review, version 1.0.0 | not started |
+| 3 | guide, final review, version 1.0.0 | done, version 1.0.0 |
 
 ## Rules for this work
 
@@ -19,7 +19,8 @@ Three batches at most. Stop after each one and wait for the user's word.
     go test .                               all tests, a few seconds
     go run . -no-window -port 8123 -data DIR   the page at http://127.0.0.1:8123/
     python tools/make_examples.py           writes samples/
-    python tools/pack.py OUTPUT.zip         the ZIP with the Windows programs
+    python tools/pack.py OUTPUT.zip         the ZIP with the Windows programs and Guide.html
+    node tools/guide_pictures.mjs           takes the pictures for the guide (see its first lines)
 
 Needs Go 1.27 or newer. The two libraries are in go.mod. winres/ and the .syso file
 hold the icon and program details; go-winres made the .syso file.
@@ -37,6 +38,8 @@ hold the icon and program details; go-winres made the .syso file.
 | plan.go, memo.go, render.go | work out every change; write nothing |
 | store.go | import, undo, backup, ZIP |
 | app.go, server.go, web/ | the page |
+| docs/guide.html, docs/pictures/ | the guide; pack.py puts the pictures into it |
+| during_test.go, damaged_test.go, slow_test.go | notes saved during an import, spoiled exports, odd long lines |
 
 To add a service, write a reader that returns []*Chat (model.go) and call it in
 scan.go. Plan, preview, import and undo work on chats from any service.
@@ -72,17 +75,4 @@ counted in the preview.
   memory. 12,000 photos took under a second, and 2 seconds to copy.
 - Photos are compared by contents only. Two sizes of one picture count as two.
 
-## Tested for version 0.2.0
-
-- Go tests, also with the race check; Windows build and vet from Linux.
-- Every screen in Chromium, light, dark and narrow, with made-up exports.
-- Import into a made-up vault with backup, then undo: the vault was as before.
-- An archive of 0.1.0 taken further by 0.2.0, with own words kept, then undone.
-- Vault test lab 0.1.0, normal size with seeds 1 and 2 and large size with seed 3:
-  import, import again, undo. Result code 0 each time.
-- Not tested: real exports, Windows, Obsidian.
-
-## For batch 3
-
-- A guide with pictures, a review of the whole code, version 1.0.0.
-- Whatever a try with a real export or on Windows brings up.
+@@TESTED@@

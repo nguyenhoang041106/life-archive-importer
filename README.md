@@ -1,11 +1,11 @@
-# Life Archive Importer 0.2.0
+# Life Archive Importer 1.0.0
 
 Turns the exports of Claude, ChatGPT and Facebook, and your photo folders, into
 dated, linked Markdown notes for Obsidian. One Windows program, offline, no AI,
 nothing to install. It never changes an export file or a photo, and by default it
 does not touch your vault.
 
-This is batch 2 of 3. Batch 3 is the guide, the final review and version 1.0.0.
+Guide.html explains every step with pictures. It opens in any browser, offline.
 
 ## Try it now, without any export
 
@@ -96,7 +96,8 @@ Only new and changed notes are written.
 
 - Write your own notes below the last line of a note. Later imports keep them.
 - A note that you edited above that line is left as it is. A note that you
-  deleted stays away. A note that you moved is found again.
+  deleted stays away. A note that you moved inside the archive folder is updated
+  there, and one that you moved out of it stays as it is.
 - These rules hold in the folder the program writes to. If you unzip a newer ZIP
   over an archive that is in your vault already, it replaces the notes there. So
   once you have written in the archive, choose "Straight into my vault". That

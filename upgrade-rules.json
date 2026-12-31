@@ -1,5 +1,5 @@
 {
-  "upgrade": "Life Archive Importer 0.2.0",
+  "upgrade": "Life Archive Importer 1.0.0",
   "about": "Writes only inside its own folder. If you give that folder another name under More choices, change it here too. Undoing an import removes and restores files there.",
   "may_add": ["Life archive/**"],
   "may_change": ["Life archive/**"],

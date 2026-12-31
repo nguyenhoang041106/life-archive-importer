@@ -3,12 +3,19 @@
 Python marks file names as UTF-8. Some ZIP programs do not, and then Windows
 shows Vietnamese names wrongly.
 """
-import json, os, pathlib, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request, zipfile
+import base64, json, os, pathlib, re, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request, zipfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
 top = "Life Archive Importer/"
 # The second program is the same one with a window that shows messages.
 programs = {"LifeArchiveImporter.exe": "-s -w -H windowsgui", "LifeArchiveImporter-messages.exe": "-s -w"}
+
+
+def guide():
+    """The guide as one file, with its pictures inside."""
+    def picture(m):
+        return 'src="data:image/png;base64,' + base64.b64encode((root / "docs" / m[1]).read_bytes()).decode() + '"'
+    return re.sub(r'src="(pictures/[^"]+)"', picture, (root / "docs" / "guide.html").read_text(encoding="utf-8"))
 
 
 def build(name, flags, **env):
@@ -49,6 +56,7 @@ with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(sys.argv[1], "w", zip
     for name in programs:
         z.write(root / "dist" / name, top + name)
     z.writestr(top + "READ ME.txt", (root / "README.md").read_text(encoding="utf-8").replace("\n", "\r\n"))
+    z.writestr(top + "Guide.html", guide())
     for name in ("THIRD-PARTY-LICENSES.txt", "LICENSE"):
         z.write(root / name, top + name.removesuffix(".txt") + ".txt")
     z.write(root / "upgrade-rules.json", top + "upgrade-rules.json")
