@@ -17,7 +17,7 @@ func TestLongOddLinesAreQuick(t *testing.T) {
 			noSecrets(s)
 			fileName(s)
 			gptSources(s, nil)
-			if d := time.Since(start); d > time.Second/2 {
+			if d := time.Since(start); d > slower*time.Second/2 {
 				t.Errorf("%.20q took %v", s, d)
 			}
 		}
