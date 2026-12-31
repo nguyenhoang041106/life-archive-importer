@@ -10,13 +10,16 @@
 <body>
 <main id="start">
   <h1>Life Archive Importer</h1>
-  <p class="lead">Turns your old Claude and ChatGPT chats into dated, linked notes for Obsidian. It works offline and never changes your export files.</p>
+  <p class="lead">Turns your old chats, messages and photos into dated, linked notes for Obsidian. It works offline and never changes your own files.</p>
   <form id="form">
     <section>
       <h2>Exports</h2>
-      <label for="exports">Folder with your export files, zipped or not</label>
+      <label for="exports">Folder with your Claude, ChatGPT and Facebook exports, zipped or not</label>
       <div class="row"><input id="exports" spellcheck="false" autocomplete="off"><button type="button" class="plain" data-show="exports">Open the usual folder</button></div>
       <p class="hint" id="example-line">No export yet? <button type="button" class="link" id="example">Try it with made-up examples</button>. They get an output folder of their own.</p>
+      <label for="photos">Folder with photos (optional)</label>
+      <input id="photos" spellcheck="false" autocomplete="off">
+      <p class="hint">Photos are listed by day and stay where they are.</p>
     </section>
     <section>
       <h2>Where the notes go</h2>
@@ -31,9 +34,13 @@
       <summary>More choices</summary>
       <label for="folder">Name of the archive folder</label>
       <input id="folder" spellcheck="false" autocomplete="off">
-      <label for="short">Chats shorter than this many characters stay inside the month note (0 gives every chat a note)</label>
+      <label for="short">Chats shorter than this many characters stay inside the month note, short months of messages in the note of the person (0 gives each its own note)</label>
       <input id="short" type="number" min="0" max="100000" step="100">
       <label class="choice"><input type="checkbox" id="secrets"> <span><b>Take out passwords, keys and card numbers</b><small>Finds the usual kinds. It cannot find every secret.</small></span></label>
+      <label class="choice"><input type="checkbox" id="copy"> <span><b>Copy photos into the archive</b><small>Notes then show the pictures, and the archive grows by their size. Without this, notes link to the photos where they are now.</small></span></label>
+      <label for="me">Your name on Facebook (found by itself when empty)</label>
+      <input id="me" spellcheck="false" autocomplete="off">
+      <p class="hint">If you changed your name, write all of them with commas between.</p>
       <label class="choice"><input type="checkbox" id="replace"> <span><b>Write over notes I edited</b><small>For this import only. What you wrote below the marker line is always kept.</small></span></label>
       <label class="choice"><input type="checkbox" id="restore"> <span><b>Bring back notes I deleted</b><small>For this import only.</small></span></label>
       <p class="hint">Topics and the layout of the notes are plain text files. <button type="button" class="link" data-show="settings">Open the settings folder</button></p>
@@ -54,7 +61,7 @@
     <div class="top"><button type="button" class="link" id="back">Back</button><h1>Preview</h1><p id="summary" role="status"></p></div>
     <details id="notices"><summary></summary><ul></ul></details>
     <div class="tools">
-      <input type="search" id="find" placeholder="Search every word of every chat, accents or not" aria-label="Search the chats" spellcheck="false">
+      <input type="search" id="find" placeholder="Search every word of every chat and message, accents or not" aria-label="Search the chats" spellcheck="false">
       <select id="service" aria-label="Service"></select>
       <select id="month" aria-label="Month"></select>
       <select id="state" aria-label="State"></select>
@@ -62,7 +69,7 @@
     <div class="ticks"><span id="shown"></span><button type="button" class="link" id="all">Tick all of these</button><button type="button" class="link" id="none">Untick all of these</button></div>
   </header>
   <div id="list" tabindex="-1"></div>
-  <section id="chat" aria-label="Chat"><p class="empty">Pick a chat to read it here.</p></section>
+  <section id="chat" aria-label="Chat"><p class="empty">Pick a line to read it here.</p></section>
   <footer>
     <div><p id="target"></p><p class="error" role="alert"></p></div>
     <button type="button" id="write">Write the notes</button>
@@ -75,6 +82,7 @@
   <p class="error" role="alert"></p>
   <div class="row wrap">
     <button type="button" id="show-result"></button>
+    <button type="button" class="plain" id="share">Make a copy to share</button>
     <button type="button" class="plain" id="undo-done">Undo this import</button>
     <button type="button" class="plain" id="again">Start again</button>
   </div>

@@ -1,11 +1,14 @@
-"""Write the made-up exports: python tools/make_examples.py
+"""Write the made-up exports: python tools/make_examples.py (needs Pillow, for the pictures)
 
-Nobody wrote these chats. They follow the layout of real exports as far as that
-is known, and hold the cases that need care: repeated exports, edited messages,
-Vietnamese titles, short chats, a password, text that could act on a vault, and
-parts of a kind the program does not know.
+Nobody wrote these chats, and nobody is in them. They follow the layout of real
+exports as far as that is known, and hold the cases that need care: repeated
+exports, edited messages, Vietnamese titles, short chats, a password, text that
+could act on a vault, parts of a kind the program does not know, a Facebook
+export in two ZIPs, encrypted chats, a message request, and photos with and
+without a date.
 """
-import datetime, json, pathlib, shutil, uuid, zipfile
+import datetime, io, json, pathlib, random, shutil, uuid, zipfile
+from PIL import Image, ImageDraw
 
 out = pathlib.Path(__file__).resolve().parent.parent / "samples"
 shutil.rmtree(out, ignore_errors=True)
@@ -154,5 +157,140 @@ copy["create_time"] += 86400
 gpt.append(copy)
 write_zip("chatgpt export.zip", {"conversations.json": gpt, "user.json": {"id": "user-example", "email": "person@example.com"},
                                 "chat.html": "<html><body>made-up</body></html>", "message_feedback.json": []})
-(out / "READ ME FIRST.txt").write_text("These chats are made up. They only show what the program does.\r\n", encoding="utf-8")
-print(*sorted(p.name for p in out.iterdir()), sep="\n")
+
+
+# Pictures ----------------------------------------------------------------
+
+def scene(seed, taken=None, zone=None, size=(640, 420)):
+    """Hills under a sky, a different one for each seed."""
+    r = random.Random(seed)
+    w, h = size
+    im = Image.new("RGB", size)
+    d = ImageDraw.Draw(im)
+    top, low = r.choice([((40, 70, 140), (250, 190, 140)), ((90, 160, 230), (225, 240, 250)), ((25, 25, 60), (140, 90, 130))])
+    for y in range(h):
+        d.line([(0, y), (w, y)], tuple(a + (b - a) * y // h for a, b in zip(top, low)))
+    x, y = r.randrange(80, w - 80), r.randrange(50, h // 2)
+    d.ellipse([x - 32, y - 32, x + 32, y + 32], (255, 236, 170))
+    for n in range(3):
+        base, points = h * (5 + n) // 8, [(0, h)]
+        for k in range(9):
+            points.append((w * k // 8, base - r.randrange(10, 80)))
+        d.polygon(points + [(w, h)], (30 + 25 * n, 90 - 18 * n, 70 - 15 * n))
+    exif = Image.Exif()
+    if taken:
+        times = exif.get_ifd(0x8769)
+        times[0x9003] = taken
+        if zone:
+            times[0x9011] = zone
+    to = io.BytesIO()
+    im.save(to, "JPEG", quality=70, **({"exif": exif} if taken else {}))
+    return to.getvalue()
+
+
+# Facebook ----------------------------------------------------------------
+
+def broken(value):
+    """Facebook writes every byte of a text as a character of its own."""
+    if isinstance(value, str):
+        return value.encode().decode("latin-1")
+    if isinstance(value, list):
+        return [broken(v) for v in value]
+    if isinstance(value, dict):
+        return {k: broken(v) for k, v in value.items()}
+    return value
+
+
+def ms(day, minute=0):
+    return int(when(day, minute).timestamp() * 1000)
+
+
+me, lan, minh, thu = "Nam Ví Dụ", "Lan Ví Dụ", "Minh Mẫu", "Thu Mẫu"
+box = "your_facebook_activity/messages/"
+
+
+def conversation(folder, title, people, said):
+    all = [{"sender_name": who, "timestamp_ms": t, **more, "is_geoblocked_for_viewer": False} for t, who, more in said]
+    return broken({"participants": [{"name": n} for n in people], "messages": sorted(all, key=lambda m: -m["timestamp_ms"]), "title": title,
+                   "is_still_participant": True, "thread_path": folder, "magic_words": []})
+
+
+def says(text, **more):
+    return {"content": text, **more}
+
+
+def picture_at(uri, t):
+    return [{"uri": uri, "creation_timestamp": t // 1000}]
+
+
+lines = """Tối nay bạn tập guitar không?|Có, mình đang tập bài mới, hợp âm F khó quá.|Tập đổi từ C sang F chậm thôi, bấm nhẹ tay.
+Mình gửi bạn bản tab nhé.|Cảm ơn! Bài này chơi nhịp mấy?|Nhịp 6/8, nghe trước vài lần đã.
+Dây đàn của mình cũ rồi, nên thay loại nào?|Dây 10-47 cho dễ bấm.|Ok, cuối tuần mình đi mua.
+Hôm nay học đến đâu rồi?|Mới xong chương trục, còn ổ lăn.|Cố lên, tuần sau thi rồi."""
+rows = [r.split("|") for r in lines.split("\n")]
+long_talk = []
+for day in range(1, 25):
+    who = [lan, me, lan] if day % 2 else [me, lan, me]
+    for k, text in enumerate(rows[day % len(rows)]):
+        long_talk.append((ms(f"2026-11-{day:02} 20:15", 4 * k), who[k], says(text)))
+sunset = box + "inbox/lanvidu_1234567890/photos/470000001_n.jpg"
+long_talk += [
+    (ms("2026-11-24 21:00"), lan, {"photos": picture_at(sunset, ms("2026-11-24 21:00")), "reactions": [{"reaction": "❤", "actor": me}]}),
+    (ms("2026-11-25 07:30"), me, says("Đẹp quá! Chụp ở đâu vậy?")),
+    (ms("2026-11-25 07:41"), lan, says("Trên đường về quê. [[Chỗ này]] mùa lúa chín còn đẹp hơn.")),
+    (ms("2026-11-26 22:10"), lan, {"share": {"link": "https://example.com/tab/bai-moi"}, "content": "Tab đây nhé"}),
+    (ms("2026-11-27 19:00"), me, says("Nam called Lan.", call_duration=754)),
+]
+early = [(ms("2026-10-30 21:02"), lan, says("Chào bạn, mình lấy số của bạn từ lớp guitar.")), (ms("2026-10-30 21:05"), me, says("Chào Lan!"))]
+robot = [
+    (ms("2026-11-10 19:00"), minh, says("Mọi người ơi, xe chạy lệch trái.")),
+    (ms("2026-11-10 19:04"), me, says("Kiểm tra bánh trái trước, rồi mới chỉnh PID.")),
+    (ms("2026-11-10 19:20"), thu, says("Bánh trái mòn thật. Mình thay rồi nhé:\n- bánh mới 65 mm\n- siết lại ốc")),
+    (ms("2026-11-10 19:22"), minh, {"photos": picture_at(box + "inbox/nhomdoanrobot_998877665/photos/470000002_n.jpg", ms("2026-11-10 19:22"))}),
+    (ms("2026-12-02 08:00"), thu, says("Báo cáo nộp thứ sáu, ai viết phần cảm biến?")),
+    (ms("2026-12-02 08:15"), me, says("Để mình.", reactions=[{"reaction": "👍", "actor": thu}, {"reaction": "👍", "actor": minh}])),
+]
+wedding = "your_facebook_activity/posts/media/Chuyendihe_55/470000003_n.jpg"
+first_half = {
+    "personal_information/profile_information/profile_information.json": broken({"profile_v2": {"name": {"full_name": me, "first_name": "Nam", "last_name": "Dụ"}}}),
+    box + "inbox/lanvidu_1234567890/message_1.json": conversation("inbox/lanvidu_1234567890", lan, [lan, me], early + long_talk),
+    box + "inbox/nhomdoanrobot_998877665/message_1.json": conversation("inbox/nhomdoanrobot_998877665", "Nhóm đồ án: robot", [minh, thu, me], robot),
+    box + "message_requests/shopla_443322/message_1.json": conversation(
+        "message_requests/shopla_443322", "Shop Lạ Mẫu", ["Shop Lạ Mẫu", me], [(ms("2026-12-11 03:00"), "Shop Lạ Mẫu", says("Chào anh/chị, bên em đang giảm giá."))]),
+}
+second_half = {
+    sunset: scene(1),
+    box + "inbox/nhomdoanrobot_998877665/photos/470000002_n.jpg": scene(2),
+    wedding: scene(3),
+    "your_facebook_activity/posts/album/0.json": broken({"name": "Chuyến đi hè", "photos": [
+        {"uri": wedding, "creation_timestamp": ms("2026-08-02 20:00") // 1000, "title": "Chuyến đi hè", "description": "Đồi cát lúc sáng sớm",
+         "media_metadata": {"photo_metadata": {"exif_data": [{"taken_timestamp": ms("2026-07-30 05:40") // 1000}]}}}]}),
+    "your_facebook_activity/posts/your_posts__check_ins__photos_and_videos_1.json": broken([
+        {"timestamp": ms("2026-09-05 08:00") // 1000, "data": [{"post": "Năm học mới, đặt mục tiêu học đều mỗi ngày."}], "title": "Nam Ví Dụ updated his status."},
+        {"timestamp": ms("2026-12-01 18:30") // 1000, "data": [{"post": "Robot của nhóm chạy hết đường đua rồi!"}]}]),
+    "your_facebook_activity/comments_and_reactions/comments.json": broken({"comments_v2": []}),
+}
+write_zip("facebook export part 1.zip", first_half)
+write_zip("facebook export part 2.zip", second_half)
+secret = [(ms("2026-11-27 19:20"), lan, "Từ giờ nhắn ở đây nhé, có mã hoá."), (ms("2026-12-03 20:00"), me, "Ok. Thứ bảy gặp ở quán cũ?"), (ms("2026-12-03 20:02"), lan, "Ừ, 9 giờ sáng.")]
+write_zip("messenger encrypted chats.zip", {"Lan Ví Dụ_4.json": {
+    "participants": [lan, me], "threadName": lan + "_4", "messages": [
+        {"isUnsent": False, "media": [], "reactions": [], "senderName": who, "text": text, "timestamp": t, "type": "text"} for t, who, text in secret]}})
+
+
+# Photos of a phone ---------------------------------------------------------
+
+phone = out / "Phone photos"
+(phone / "Backup").mkdir(parents=True)
+beach = scene(4, "2026:07:29 17:52:10", "+07:00")
+for name, data in {
+    "IMG_4711.jpg": beach,
+    "Backup/IMG_4711 (1).jpg": beach,
+    "IMG_20261205_101112.jpg": scene(5),
+    "IMG-20261206-WA0003.jpg": scene(6, size=(420, 640)),
+    "PXL_20261205_031500123.jpg": scene(7, "2026:12:05 10:15:00"),
+    "scan.jpg": scene(8),
+}.items():
+    (phone / name).write_bytes(data)
+(out / "READ ME FIRST.txt").write_text("These chats, people and photos are made up. They only show what the program does.\r\n", encoding="utf-8")
+print(*sorted(p.relative_to(out).as_posix() for p in out.rglob("*") if p.is_file()), sep="\n")

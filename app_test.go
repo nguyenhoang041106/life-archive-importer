@@ -363,3 +363,171 @@ func TestADamagedUndoRecordDoesNotLockTheFirstScreen(t *testing.T) {
 	write(t, p.base, "Output/Life archive/.importer/undo/2026-01-01 000000/journal.json", "{")
 	p.must("/api/state", nil, &State{})
 }
+
+// facebook puts a small Facebook export and one photo folder in place.
+func (p *page) facebook() (photosAt string) {
+	write(p.t, p.base, "Put exports here/fb/"+profile, broken(`{"profile_v2":{"name":{"full_name":"`+me+`"}}}`))
+	var all []line
+	for i := range 70 {
+		all = append(all, line{lan, int64(i * 60), content(fmt.Sprintf("Nói về đàn guitar số %d nhé", i))})
+	}
+	all = append(all, line{me, 5000, content("Hẹn thứ bảy") + `,"photos":[{"uri":"` + inbox + `lan_1/photos/a.jpg","creation_timestamp":1796437400}],"reactions":[{"reaction":"❤","actor":"` + lan + `"}]`})
+	write(p.t, p.base, "Put exports here/fb/"+inbox+"lan_1/message_1.json", thread("inbox/lan_1", lan, two, all...))
+	write(p.t, p.base, "Put exports here/fb/"+inbox+"lan_1/photos/a.jpg", "\xff\xd8\xffpicture a")
+	dir := p.t.TempDir()
+	write(p.t, dir, "IMG_20261206_101112.jpg", "\xff\xd8\xffpicture b")
+	return dir
+}
+
+func TestMessagesAndPhotosOnThePage(t *testing.T) {
+	p := newPage(t)
+	dir := p.facebook()
+	p.export(claudeExport(claudeChat("a", "A", long)))
+	var s State
+	p.must("/api/state", nil, &s)
+	q := s.Settings
+	q.Photos, q.CopyPhotos = `"`+dir+`"`, true
+	var v Preview
+	p.must("/api/look", q, &v)
+	want(t, v.Me, me)
+	want(t, v.NoName, false)
+	want(t, v.Copies, 2)
+	want(t, v.CopySize, int64(24))
+	rows := map[string]Row{}
+	for _, r := range v.Rows {
+		rows[r.Key] = r
+	}
+	want(t, len(rows), 3)
+	want(t, rows["Messenger:1"].Last, "2026-12-05")
+	want(t, rows["Photos:2026-12"].Messages, 2)
+
+	// All words have to be in one message, or in the name of the person.
+	var hits []Hit
+	p.must("/api/search?q=so+69+guitar", nil, &hits)
+	want(t, len(hits), 1)
+	want(t, hits[0].Key, "Messenger:1")
+	p.must("/api/search?q=thu+bay+guitar", nil, &hits)
+	want(t, len(hits), 0)
+	p.must("/api/search?q=lan+thu+bay", nil, &hits)
+	want(t, len(hits), 1)
+	p.must("/api/search?q=20261206", nil, &hits)
+	want(t, hits[0].Key, "Photos:2026-12")
+
+	// A long conversation comes in parts.
+	var c Shown
+	p.must("/api/chat?key=Messenger:1", nil, &c)
+	want(t, c.Total, 71)
+	want(t, len(c.Messages), pageOfMessages)
+	want(t, c.Path, "Private/Messages/Lan Phạm/2026-12 Lan Phạm.md")
+	has(t, c.Note, "kind: chat")
+	p.must(fmt.Sprintf("/api/chat?key=Messenger:1&from=%d", pageOfMessages), nil, &c)
+	want(t, len(c.Messages), 71-pageOfMessages)
+	last := c.Messages[len(c.Messages)-1]
+	want(t, last.Who, "You")
+	want(t, last.Small, []string{"❤ Lan Phạm"})
+	want(t, last.Pics, []bool{true})
+	if code, _ := p.ask("/api/chat?key=Messenger:1&from=-3", nil, nil); code != 400 {
+		t.Error(code)
+	}
+
+	// Pictures come from their own place, and only those that the preview shows.
+	code, text := p.ask("/api/photo?key=Messenger:1&message=70&file=0", nil, nil)
+	want(t, code, 200)
+	want(t, text, "\xff\xd8\xffpicture a")
+	p.must("/api/chat?key=Photos:2026-12", nil, &c)
+	want(t, len(c.Messages), 2)
+	has(t, c.Path, "Photos 2026-12.md")
+	want(t, c.Messages[1].At, "2026-12-06 10:11")
+	code, text = p.ask("/api/photo?key=Photos:2026-12&message=1&file=0", nil, nil)
+	want(t, text, "\xff\xd8\xffpicture b")
+	for _, bad := range []string{"message=2&file=0", "message=0&file=1", "message=-1&file=0", "message=x&file=0"} {
+		if code, _ := p.ask("/api/photo?key=Photos:2026-12&"+bad, nil, nil); code != 400 {
+			t.Error(bad, code)
+		}
+	}
+
+	var d Done
+	p.must("/api/import", map[string]int{"Number": v.Number}, &d)
+	want(t, d.Copies, 2)
+	want(t, d.Private, true)
+	want(t, d.Notes, v.New)
+	m := zipNames(t, d.Zip)
+	want(t, m["Life archive/Private/Photos/2026-12/2026-12-06 101112 IMG_20261206_101112.jpg"], "\xff\xd8\xffpicture b")
+
+	var share string
+	p.must("/api/share", map[string]string{}, &share)
+	want(t, share, filepath.Join(p.base, "Output", "Life archive to share 2026-12-31 0900.zip"))
+	for name, text := range zipNames(t, share) {
+		if strings.Contains(name+text, "Lan") || strings.Contains(name, "Private") {
+			t.Error("the copy to share holds", name)
+		}
+	}
+	p.must("/api/show", map[string]string{"What": "share"}, nil)
+	want(t, p.seen[len(p.seen)-1], share)
+
+	// The choices are kept.
+	p.start()
+	p.must("/api/state", nil, &s)
+	want(t, s.Settings.Photos, dir)
+	want(t, s.Settings.CopyPhotos, true)
+	p.must("/api/look", s.Settings, &v)
+	want(t, v.New+v.Changed+v.Copies, 0)
+
+	q.Photos = filepath.Join(dir, "nowhere")
+	if code, text := p.ask("/api/look", q, nil); code != 400 || !strings.Contains(text, "photos") {
+		t.Error(code, text)
+	}
+}
+
+func TestANameCanBeGiven(t *testing.T) {
+	p := newPage(t)
+	write(t, p.base, "Put exports here/fb/"+inbox+"x_1/message_1.json", thread("inbox/x_1", "Nhóm", []string{"An", "Bình", "Chi"}, line{"An", 0, content("a")}, line{"Bình", 9, content("b") + `,"share":{"link":"https://example.com/x"}`}))
+	var s State
+	p.must("/api/state", nil, &s)
+	var v Preview
+	p.must("/api/look", s.Settings, &v)
+	want(t, v.NoName, true)
+	s.Settings.Me = "Bình"
+	p.must("/api/look", s.Settings, &v)
+	want(t, v.NoName, false)
+	want(t, v.Me, "Bình")
+	var c Shown
+	p.must("/api/chat?key=Messenger:1", nil, &c)
+	want(t, c.Messages[1].Who, "You")
+	want(t, c.Messages[1].Links, []string{"https://example.com/x"})
+	has(t, c.Path, "Private/Groups/")
+	var hits []Hit
+	p.must("/api/search?q=example.com", nil, &hits)
+	want(t, len(hits), 1)
+
+	// The examples bring their own name and photos.
+	write(t, p.base, "Made-up examples/fb/"+profile, broken(`{"profile_v2":{"name":{"full_name":"An"}}}`))
+	write(t, p.base, "Made-up examples/fb/"+inbox+"x_1/message_1.json", thread("inbox/x_1", "Nhóm", []string{"An", "Bình", "Chi"}, line{"An", 0, content("a")}))
+	s.Settings.Exports, s.Settings.Photos = filepath.Join(p.base, "Made-up examples"), filepath.Join(p.base, "Put exports here")
+	p.must("/api/look", s.Settings, &v)
+	want(t, v.Me, "An")
+}
+
+// The clock of a camera is not shifted, and a day stays a day.
+func TestPhotoTimesOnThePage(t *testing.T) {
+	p := newPage(t)
+	write(t, p.base, "Put exports here/IMG_20261231_233000.jpg", "\xff\xd8\xffa")
+	write(t, p.base, "Put exports here/IMG-20261031-WA0001.jpg", "\xff\xd8\xffbb")
+	write(t, p.base, "Put exports here/scan.jpg", "\xff\xd8\xffccc")
+	var s State
+	p.must("/api/state", nil, &s)
+	var v Preview
+	p.must("/api/look", s.Settings, &v)
+	var days []string
+	for _, r := range v.Rows {
+		days = append(days, r.Day+"|"+r.Last)
+	}
+	want(t, days, []string{"|", "2026-10-31|2026-10-31", "2026-12-31|2026-12-31"})
+	var c Shown
+	p.must("/api/chat?key=Photos:2026-12", nil, &c)
+	want(t, c.Messages[0].At, "2026-12-31 23:30")
+	p.must("/api/chat?key=Photos:2026-10", nil, &c)
+	want(t, c.Messages[0].At, "2026-10-31")
+	p.must("/api/chat?key=Photos:undated", nil, &c)
+	want(t, c.Messages[0].At, "")
+}

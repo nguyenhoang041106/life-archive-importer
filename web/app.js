@@ -6,13 +6,15 @@ const el = (tag, props = {}, ...inside) => {
   return e;
 };
 const count = (n, one, many = one + "s") => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
+const size = n => n < 1e6 ? `${Math.ceil(n / 1e3)} KB` : n < 1e9 ? `${(n / 1e6).toFixed(n < 1e7 ? 1 : 0)} MB` : `${(n / 1e9).toFixed(1)} GB`;
 
+const send = (path, body) => fetch(path, {
+  method: body ? "POST" : "GET",
+  headers: { "X-Importer": "1" },
+  body: body && JSON.stringify(body),
+}).catch(() => { throw Error("The program has stopped. Start it again."); });
 async function ask(path, body) {
-  const r = await fetch(path, {
-    method: body ? "POST" : "GET",
-    headers: { "X-Importer": "1" },
-    body: body && JSON.stringify(body),
-  }).catch(() => { throw Error("The program has stopped. Start it again."); });
+  const r = await send(path, body);
   const v = await r.json();
   if (!r.ok) throw Error(v.Error);
   return v;
@@ -74,6 +76,9 @@ async function start() {
   $("#folder").value = s.Folder;
   $("#short").value = s.Short;
   $("#secrets").checked = s.HideSecrets;
+  $("#photos").value = s.Photos;
+  $("#copy").checked = s.CopyPhotos;
+  $("#me").value = s.Me;
   $("#replace").checked = $("#restore").checked = false;
   $("#example-line").hidden = !state.Examples;
   $("#suggest").textContent = "Use " + state.Suggest;
@@ -91,6 +96,7 @@ async function start() {
 const question = () => ({
   Exports: $("#exports").value, Mode: mode(), Vault: $("#vault").value, Folder: $("#folder").value,
   Short: Math.max(0, Math.round(+$("#short").value) || 0), HideSecrets: $("#secrets").checked,
+  Photos: $("#photos").value, CopyPhotos: $("#copy").checked, Me: $("#me").value,
   Replace: $("#replace").checked, Restore: $("#restore").checked, Pick: pick,
 });
 for (const r of document.querySelectorAll("input[name=mode]")) r.onchange = modeText;
@@ -103,7 +109,7 @@ $("#form").onsubmit = async e => {
   const v = await busy(() => ask("/api/look", question()), $("#form"));
   if (!v) return;
   if (!v.Rows.length) {
-    $("#form .error").textContent = ["No chats were found in this folder.", ...notices(v)].join(" ");
+    $("#form .error").textContent = ["No chats, messages or photos were found.", ...notices(v)].join(" ");
     return;
   }
   hits = chosen = null;
@@ -111,7 +117,7 @@ $("#form").onsubmit = async e => {
   take(v);
   filters();
   list(true);
-  $("#chat").replaceChildren(el("p", { className: "empty", textContent: "Pick a chat to read it here." }));
+  $("#chat").replaceChildren(el("p", { className: "empty", textContent: "Pick a line to read it here." }));
   show("#preview");
 };
 for (const b of document.querySelectorAll("[data-show]")) {
@@ -127,7 +133,7 @@ async function undo(where) {
   if (where.id === "done" && $("#show-result").dataset.what === "zip") text.push("The ZIP of that import is still there. Delete it yourself if you do not want it.");
   $("#done-title").textContent = "The import was undone";
   $("#done-text").replaceChildren(...text.map(t => el("p", { textContent: t })));
-  $("#show-result").hidden = $("#undo-done").hidden = true;
+  $("#show-result").hidden = $("#undo-done").hidden = $("#share").hidden = true;
   show("#done");
 }
 $("#undo-start").onclick = () => undo($("#last"));
@@ -138,12 +144,16 @@ $("#again").onclick = () => start();
 const states = {
   "new": "New", "changed": "Has new messages or a new layout", "same": "Already in the archive", "edited": "Edited by you, stays as it is",
   "deleted": "Deleted by you, stays away", "moved": "Moved by you, updated where it is", "copy": "Same words as another chat", "left out": "Left out by you",
+  "request": "Message request, left out unless you tick it",
 };
 function notices(v) {
   const out = [];
+  if (v.NoName) out.push("The exports do not say which name on Facebook is yours, so your own messages show your name in place of “You”. Go back and write it under More choices.");
   for (const f of v.Files) if (f.Problem) out.push(`${f.Name}: ${f.Problem}`);
   if (v.InsideOf) out.push("Your exports lie inside the vault. Obsidian and your backups will carry them along. Another place is better.");
   if (v.Repeats) out.push(`${count(v.Repeats, "older or equal copy", "older or equal copies")} of the same chats left aside. The newest copy of each chat is used.`);
+  if (v.Twins) out.push(`${count(v.Twins, "photo")} left aside as exact copies of another. The photo notes say where the copies are.`);
+  if (v.Fuller) out.push(`${count(v.Fuller, "month")} of messages left as they are, because the archive has more of them than these exports.`);
   if (v.Empty) out.push(`${count(v.Empty, "chat")} without any message left out.`);
   if (v.NotUnderstood) out.push(`${count(v.NotUnderstood, "entry", "entries")} in the export files could not be understood as a chat.`);
   const rest = Object.entries(v.NotUsed || {}).map(([why, n]) => `${why} (${n})`);
@@ -159,12 +169,16 @@ function notices(v) {
 }
 function take(v) {
   view = v;
-  const parts = [`${count(v.Rows.length, "chat")} found`];
+  const of = (...services) => v.Rows.filter(r => services.includes(r.service)).length;
+  const kinds = [[of("Claude", "ChatGPT"), "chat"], [of("Messenger"), "conversation"], [of("Facebook"), "page of posts", "pages of posts"], [of("Photos"), "month of photos", "months of photos"]];
+  const parts = [kinds.filter(([n]) => n).map(k => count(...k)).join(", ") + " found"];
+  if (v.Me) parts.push(`“You” is ${v.Me}`);
   if (v.New) parts.push(`${count(v.New, "new note")}`);
   if (v.Changed) parts.push(`${count(v.Changed, "note")} updated`);
   if (v.Removed) parts.push(`${count(v.Removed, "note")} removed`);
+  if (v.Copies) parts.push(`${count(v.Copies, "photo")} to copy (${size(v.CopySize)})`);
   const total = v.New + v.Changed + v.Removed;
-  if (!total) parts.push("nothing new to write");
+  if (!total && !v.Copies) parts.push("nothing new to write");
   $("#summary").textContent = parts.join(", ") + ".";
   const notes = notices(v), first = $("#notices ul").childElementCount !== notes.length;
   $("#notices").hidden = !notes.length;
@@ -173,24 +187,38 @@ function take(v) {
   if (first) $("#notices").open = v.InsideOf || !!v.Aside || v.Rows.some(r => r.commands) || v.Files.some(f => f.Problem);
   $("#target").textContent = (v.Example ? "Made-up examples. " : "") + `To ${v.Target}` +
     (v.VaultNotes ? `. ${count(v.VaultNotes, "note")} in your vault checked for equal names.` : "");
-  $("#write").textContent = total ? `Write ${count(total, "note")}` : "Nothing to write";
-  $("#write").disabled = !total && !v.Rows.some(r => r.key in pick);
+  $("#write").textContent = !total && !v.Copies ? "Nothing to write" : `Write ${count(total, "note")}` + (v.Copies ? ` and copy ${count(v.Copies, "photo")}` : "");
+  $("#write").disabled = !total && !v.Copies && !v.Rows.some(r => r.key in pick);
 }
+const between = r => r.service === "Messenger" || r.service === "Facebook";
+// A conversation belongs to every month from its first to its last message.
+function months(r) {
+  const out = [r.day.slice(0, 7)];
+  if (!between(r) || !r.day) return out;
+  for (let [y, m] = out[0].split("-").map(Number); out.at(-1) < r.last.slice(0, 7);) {
+    if (++m > 12) { m = 1; y++; }
+    out.push(`${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}`);
+  }
+  return out;
+}
+const latest = r => between(r) ? r.last : r.day;
 function filters() {
   const fill = (id, all, values, name = v => v) =>
     $(id).replaceChildren(el("option", { value: "", textContent: all }), ...[...new Set(values)].map(v => el("option", { value: v, textContent: name(v) })));
   fill("#service", "Every service", view.Rows.map(r => r.service).sort());
-  fill("#month", "Every month", view.Rows.map(r => r.day.slice(0, 7)).sort().reverse(), m => m || "No date");
+  fill("#month", "Every month", view.Rows.flatMap(months).sort().reverse(), m => m || "No date");
   fill("#state", "Every state", Object.keys(states).filter(s => view.Rows.some(r => r.state === s)), s => states[s]);
 }
 function shown() {
   const [service, month, st] = ["#service", "#month", "#state"].map(id => $(id));
   return view.Rows.filter(r => (!hits || hits.has(r.key)) && (!service.value || r.service === service.value) &&
-    (!month.selectedIndex || r.day.slice(0, 7) === month.value) && (!st.value || r.state === st.value)).reverse();
+    (!month.selectedIndex || (between(r) ? r.day.slice(0, 7) <= month.value && month.value <= r.last.slice(0, 7) : r.day.slice(0, 7) === month.value)) &&
+    (!st.value || r.state === st.value)).reverse().sort((a, b) => latest(b).localeCompare(latest(a)));
 }
 function item(r) {
   const box = el("input", { type: "checkbox", checked: r.take, ariaLabel: "Take " + r.title });
-  const about = [r.day || "no date", r.service, count(r.messages, "message"), states[r.state] || r.state];
+  const day = between(r) && r.last !== r.day ? `${r.day || "no date"} to ${r.last}` : r.day || "no date";
+  const about = [r.service === "Photos" ? r.day.slice(0, 7) || "no date" : day, r.service, count(r.messages, { Photos: "photo or video", Facebook: "post" }[r.service] || "message", { Photos: "photos and videos" }[r.service]), states[r.state] || r.state];
   if (r.copy) about[3] = (r.state === "copy" ? "" : about[3] + " · ") + `${states.copy}: ${r.copy}`;
   if (r.short && r.take) about.push("short, stays in the month note");
   const open = el("button", { type: "button" }, el("b", { textContent: r.title }), el("span", { textContent: about.join(" · ") }));
@@ -206,12 +234,12 @@ function list(top) {
   if (top) limit = 200;
   const rows = shown(), box = $("#list"), at = top ? 0 : box.scrollTop;
   box.replaceChildren(...rows.slice(0, limit).map(item));
-  if (!rows.length) box.append(el("p", { className: "empty", textContent: "No chat fits." }));
+  if (!rows.length) box.append(el("p", { className: "empty", textContent: "Nothing fits." }));
   if (rows.length > limit) {
     box.append(el("button", { type: "button", className: "plain", textContent: `Show more (${rows.length - limit} left)`, onclick: () => { limit += 200; list(); } }));
   }
   box.scrollTop = at;
-  $("#shown").textContent = `${count(rows.length, "chat")} shown, ${rows.filter(r => r.take).length.toLocaleString("en")} ticked`;
+  $("#shown").textContent = `${rows.length.toLocaleString("en")} shown, ${rows.filter(r => r.take).length.toLocaleString("en")} ticked`;
   $("#all").disabled = $("#none").disabled = !rows.length;
 }
 let planning = 0, timer;
@@ -251,6 +279,29 @@ $("#find").oninput = () => {
 };
 $("#back").onclick = () => start();
 
+// A picture is fetched when it comes into view, and let go when another chat opens.
+const pictures = new Set();
+const near = new IntersectionObserver(all => {
+  for (const { isIntersecting, target } of all) {
+    if (!isIntersecting) continue;
+    near.unobserve(target);
+    send(target.dataset.from).then(async r => {
+      if (!r.ok) throw Error();
+      const at = URL.createObjectURL(await r.blob());
+      if (!target.isConnected) return URL.revokeObjectURL(at);
+      pictures.add(at);
+      target.onerror = () => target.remove();
+      target.src = at;
+    }).catch(() => target.remove());
+  }
+}, { rootMargin: "300px" });
+function photo(from, name) {
+  const e = el("img", { alt: name, className: "photo" });
+  e.dataset.from = from;
+  near.observe(e);
+  return e;
+}
+
 let reading = 0;
 async function read(r) {
   chosen = r.key;
@@ -264,25 +315,41 @@ async function read(r) {
     return;
   }
   if (mine !== reading) return;
-  const talk = el("div"), limitAt = 200;
-  const add = from => {
-    for (const m of c.Messages.slice(from, from + limitAt)) {
+  near.disconnect();
+  for (const at of pictures) URL.revokeObjectURL(at);
+  pictures.clear();
+  const talk = el("div");
+  const add = (messages, from) => {
+    messages.forEach((m, i) => {
       const text = el("div", { innerHTML: m.HTML }); // made safe by the program
       for (const a of text.querySelectorAll("a")) { a.target = "_blank"; a.rel = "noreferrer"; }
       const said = el("article", { className: "said" + (m.Who === "You" ? " you" : "") }, el("h3", { textContent: [m.Who, m.At].filter(Boolean).join(" · ") }), text);
-      if (m.Files?.length) said.append(el("p", { className: "hint", textContent: "Files: " + m.Files.join(", ") }));
+      if (m.Links?.length) said.append(el("p", { className: "hint", textContent: "Link: " + m.Links.join(" ") }));
+      if (m.Files?.length) said.append(el("p", { className: "hint", textContent: (r.service === "Photos" ? "" : "Files: ") + m.Files.join(", ") }));
+      m.Pics?.forEach((shows, n) => { if (shows) said.append(photo(`/api/photo?key=${encodeURIComponent(r.key)}&message=${from + i}&file=${n}`, m.Files[n])); });
+      if (m.Small?.length) said.append(el("p", { className: "hint", textContent: m.Small.join("; ") }));
       talk.append(said);
-    }
-    if (from + limitAt < c.Messages.length) {
-      talk.append(el("button", { type: "button", className: "plain", textContent: "Show more messages", onclick() { this.remove(); add(from + limitAt); } }));
+    });
+    const next = from + messages.length;
+    if (next < c.Total) {
+      const more = el("button", { type: "button", className: "plain", textContent: `Show more (${(c.Total - next).toLocaleString("en")} left)` });
+      more.onclick = async () => {
+        more.disabled = true;
+        try {
+          const part = await ask(`/api/chat?key=${encodeURIComponent(r.key)}&from=${next}`);
+          more.remove();
+          add(part.Messages, next);
+        } catch (e) { more.replaceWith(el("p", { className: "error", textContent: e.message })); }
+      };
+      talk.append(more);
     }
   };
-  add(0);
+  add(c.Messages, 0);
   if (c.Docs?.length) talk.append(el("p", { className: "hint", textContent: "Documents in the note: " + c.Docs.join(", ") }));
-  const where = !c.Note ? "Nothing is written for this chat now." : c.Path + (r.short ? ". This chat is short, so it stands inside the month note." : "");
+  const where = !c.Note ? "Nothing is written for this now." : c.Path + (c.More ? `, and ${count(c.More, "note")} for other months` : "") + (r.short ? ". This chat is short, so it stands inside the month note." : "");
   const note = el("div", { hidden: true }, el("p", { className: "path", textContent: where }));
   if (c.Note) note.append(el("pre", { id: "raw", textContent: c.Note }));
-  const tabs = [["Chat", talk], ["Note as it will be written", note]].map(([name, part], i) => {
+  const tabs = [[r.service === "Photos" ? "Photos" : between(r) ? "Messages" : "Chat", talk], ["Note as it will be written", note]].map(([name, part], i) => {
     const b = el("button", { type: "button", textContent: name, ariaPressed: String(!i) });
     b.onclick = () => {
       talk.hidden = part !== talk; note.hidden = part !== note;
@@ -299,7 +366,7 @@ $("#write").onclick = async () => {
   if (vault && !await sure(`Write into your vault, in ${view.Target}? A backup ZIP of the whole vault is made first.`, "Back up and write")) return;
   const d = await busy(() => ask("/api/import", { Number: view.Number }), $("#preview"));
   if (!d) return;
-  $("#done-title").textContent = d.Notes ? `${count(d.Notes, "note")} written` : "Your choices were saved";
+  $("#done-title").textContent = d.Notes || d.Copies ? `${count(d.Notes, "note")} written` + (d.Copies ? `, ${count(d.Copies, "photo")} copied` : "") : "Your choices were saved";
   const text = [];
   if (d.Zip) {
     text.push(`The ZIP is ${d.Zip}`, `The same notes lie unzipped in ${d.Folder}`,
@@ -309,6 +376,8 @@ $("#write").onclick = async () => {
   } else {
     text.push(`They are in ${d.Folder}`, `The backup is ${d.Backup}`, "In Obsidian, open the note “Life archive home”.");
   }
+  if (d.Private) text.push("Messages, people and photos are in the folder “Private”. Do not hand that folder on. “Make a copy to share” gives you a ZIP without it.");
+  $("#share").hidden = !d.Private;
   $("#done-text").replaceChildren(...text.map(t => el("p", { textContent: t })));
   const b = $("#show-result");
   b.hidden = $("#undo-done").hidden = false;
@@ -316,6 +385,13 @@ $("#write").onclick = async () => {
   b.textContent = d.Zip ? "Show the ZIP" : "Open the folder";
   b.onclick = () => ask("/api/show", { What: b.dataset.what }).catch(e => { $("#done .error").textContent = e.message; });
   show("#done");
+};
+
+$("#share").onclick = async () => {
+  const at = await busy(() => ask("/api/share", {}), $("#done"));
+  if (!at) return;
+  $("#done-text").append(el("p", { textContent: `The copy to share is ${at}` }));
+  ask("/api/show", { What: "share" }).catch(e => { $("#done .error").textContent = e.message; });
 };
 
 // The program stops when no page holds this line open.

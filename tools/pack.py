@@ -3,7 +3,7 @@
 Python marks file names as UTF-8. Some ZIP programs do not, and then Windows
 shows Vietnamese names wrongly.
 """
-import json, os, pathlib, subprocess, sys, tempfile, time, urllib.request, zipfile
+import json, os, pathlib, shutil, subprocess, sys, tempfile, time, urllib.parse, urllib.request, zipfile
 
 root = pathlib.Path(__file__).resolve().parent.parent
 top = "Life Archive Importer/"
@@ -20,9 +20,7 @@ def example(into):
     """Run the program on the made-up examples, as a user would."""
     here = root / "dist" / ("importer.exe" if os.name == "nt" else "importer")
     build(here.name, "-s -w")
-    (into / "Made-up examples").mkdir()
-    for p in (root / "samples").iterdir():
-        (into / "Made-up examples" / p.name).write_bytes(p.read_bytes())
+    shutil.copytree(root / "samples", into / "Made-up examples")
     program = subprocess.Popen([here, "-no-window", "-port", "8765", "-data", into], stdout=subprocess.DEVNULL,
                                env={**os.environ, "TZ": "Asia/Ho_Chi_Minh"})
     direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
@@ -38,7 +36,7 @@ def example(into):
                 break
             except OSError:
                 time.sleep(0.1)
-        ask("import", {"Number": ask("look", {**state["Settings"], "Exports": state["Examples"]})["Number"]})
+        ask("import", {"Number": ask("look", {**state["Settings"], "Exports": state["Examples"], "CopyPhotos": True})["Number"]})
     finally:
         program.kill()
         program.wait()
@@ -53,12 +51,18 @@ with tempfile.TemporaryDirectory() as tmp, zipfile.ZipFile(sys.argv[1], "w", zip
     z.writestr(top + "READ ME.txt", (root / "README.md").read_text(encoding="utf-8").replace("\n", "\r\n"))
     for name in ("THIRD-PARTY-LICENSES.txt", "LICENSE"):
         z.write(root / name, top + name.removesuffix(".txt") + ".txt")
-    for p in sorted((root / "samples").iterdir()):
-        z.write(p, top + "Made-up examples/" + p.name)
+    for p in sorted((root / "samples").rglob("*")):
+        if p.is_file():
+            z.write(p, top + "Made-up examples/" + p.relative_to(root / "samples").as_posix())
     result = example(pathlib.Path(tmp))
     for p in sorted(result.rglob("*")):
         if p.is_file() and ".importer" not in p.relative_to(result).parts:
-            z.write(p, top + "Example result/Life archive/" + p.relative_to(result).as_posix())
+            name = top + "Example result/Life archive/" + p.relative_to(result).as_posix()
+            if p.suffix == ".md":  # the notes name the folder that the photos were in
+                text = p.read_text(encoding="utf-8").replace("file://" + urllib.parse.quote(tmp), "file:///C:/Life%20Archive%20Importer")
+                z.writestr(name, text.replace(tmp, "C:/Life Archive Importer"))
+            else:
+                z.write(p, name)
     for name in subprocess.run(["git", "ls-files", "-z"], cwd=root, capture_output=True, check=True, text=True).stdout.split("\0"):
         if name:
             z.write(root / name, top + "Source code/" + name)

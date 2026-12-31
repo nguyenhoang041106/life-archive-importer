@@ -4,8 +4,10 @@ import (
 	"embed"
 	"encoding/json"
 	"errors"
+	"io"
 	"io/fs"
 	"net/http"
+	"strconv"
 	"strings"
 )
 
@@ -19,7 +21,7 @@ type Server struct {
 }
 
 const policy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
-	"img-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+	"img-src 'self' blob:; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
 
 // NewServer serves the page and its data. host is the only address it answers
 // to, so another website cannot reach the chats through the browser.
@@ -32,7 +34,15 @@ func NewServer(host string, a *App) *Server {
 	mux.HandleFunc("GET /api/step", func(w http.ResponseWriter, _ *http.Request) { send(w, a.Step(), nil) })
 	mux.HandleFunc("GET /api/state", s.one(func(*http.Request) (any, error) { return a.State() }))
 	mux.HandleFunc("GET /api/search", s.one(func(r *http.Request) (any, error) { return a.Search(r.URL.Query().Get("q")), nil }))
-	mux.HandleFunc("GET /api/chat", s.one(func(r *http.Request) (any, error) { return a.Chat(r.URL.Query().Get("key")) }))
+	mux.HandleFunc("GET /api/chat", s.one(func(r *http.Request) (any, error) {
+		from, err := number(r, "from", 0)
+		if err != nil {
+			return nil, err
+		}
+		return a.Chat(r.URL.Query().Get("key"), from)
+	}))
+	mux.HandleFunc("GET /api/photo", s.photo)
+	mux.HandleFunc("POST /api/share", s.one(func(*http.Request) (any, error) { return a.Share() }))
 	mux.HandleFunc("POST /api/look", s.one(func(r *http.Request) (any, error) {
 		q, err := body[Ask](r)
 		if err != nil {
@@ -92,6 +102,38 @@ func (s *Server) one(do func(*http.Request) (any, error)) http.HandlerFunc {
 		value, err := do(r)
 		send(w, value, err)
 	}
+}
+
+func number(r *http.Request, name string, usual int) (int, error) {
+	s := r.URL.Query().Get(name)
+	if s == "" {
+		return usual, nil
+	}
+	n, err := strconv.Atoi(s)
+	if err != nil || n < 0 {
+		return 0, errors.New("the page sent something that cannot be read")
+	}
+	return n, nil
+}
+
+// photo sends a picture. Only the search for it has to wait its turn.
+func (s *Server) photo(w http.ResponseWriter, r *http.Request) {
+	message, err := number(r, "message", 0)
+	file, err2 := number(r, "file", 0)
+	if err = errors.Join(err, err2); err != nil {
+		send(w, nil, err)
+		return
+	}
+	s.app.mu.Lock()
+	in, kind, err := s.app.Photo(r.URL.Query().Get("key"), message, file)
+	s.app.mu.Unlock()
+	if err != nil {
+		send(w, nil, err)
+		return
+	}
+	defer in.Close()
+	w.Header().Set("Content-Type", kind)
+	io.Copy(w, in)
 }
 
 func body[T any](r *http.Request) (T, error) {

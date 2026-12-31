@@ -478,7 +478,11 @@ func (f *Found) photos(all []*Photo, zone *time.Location, step func(string)) {
 			f.Chats = append(f.Chats, c)
 		}
 		c.Photos = append(c.Photos, p)
-		x := Message{At: p.local(zone), Files: []string{p.Name}, Pics: []*Photo{p}}
+		at := p.At
+		if p.Wall { // the same clock, now as a moment in the zone
+			at = time.Date(at.Year(), at.Month(), at.Day(), at.Hour(), at.Minute(), at.Second(), 0, zone)
+		}
+		x := Message{At: at, Files: []string{p.Name}, Pics: []*Photo{p}}
 		for _, s := range []string{p.Album, p.Caption} {
 			if s != "" {
 				x.Small = append(x.Small, s)
@@ -486,8 +490,8 @@ func (f *Found) photos(all []*Photo, zone *time.Location, step func(string)) {
 		}
 		c.Messages = append(c.Messages, x)
 		if !p.At.IsZero() {
-			if c.Last = p.At; c.Started.IsZero() {
-				c.Started = p.At
+			if c.Last = at; c.Started.IsZero() {
+				c.Started = at
 			}
 		}
 	}

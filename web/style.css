@@ -86,6 +86,7 @@ mark { background: var(--mark); color: inherit; border-radius: 2px; }
 .said div { overflow-wrap: anywhere; }
 .said div > :first-child { margin-top: 0; } .said div > :last-child { margin-bottom: 0; }
 .said h1, .said h2, #chat .said div h3 { margin: 1rem 0 .4rem; font-size: 1.08rem; color: var(--text); }
+.photo { display: block; max-width: min(100%, 420px); min-height: 60px; max-height: 420px; margin-top: 8px; border-radius: 8px; background: var(--code); }
 .said table { display: block; overflow-x: auto; border-collapse: collapse; }
 .said th, .said td { padding: 5px 11px; border: 1px solid var(--line); }
 .said code { padding: 1px 5px; border-radius: 4px; background: var(--code); font: .88em Consolas, "Cascadia Mono", monospace; }

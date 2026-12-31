@@ -8,6 +8,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -111,6 +112,9 @@ type Plan struct {
 	Fuller   int      // months of messages of which the archive has more than the exports
 	Copies   int      // photos that are copied
 	CopySize int64
+	Private  bool                // the archive has notes about other people
+	talkOf   map[string]string   // see builder
+	parts    map[string][]string // the keys of the notes of a conversation, newest first
 	day      string
 }
 
@@ -278,6 +282,17 @@ func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
 		}
 	}
 	b.privateNotes()
+	b.plan.Private, b.plan.talkOf, b.plan.parts = b.hasPrivate(), b.talkOf, map[string][]string{}
+	for k, t := range b.record.Talks {
+		months := t.months()
+		slices.Reverse(months)
+		for _, m := range months {
+			b.plan.parts[k] = append(b.plan.parts[k], t.part(m))
+		}
+		if t.Parts[months[0]].Short != "" {
+			b.plan.parts[k] = append([]string{t.hub()}, b.plan.parts[k]...)
+		}
+	}
 	if len(all) > 0 || b.hasPrivate() {
 		b.lists(all)
 	}
@@ -646,4 +661,18 @@ func (b *builder) keepRecord() error {
 	}
 	b.plan.Changes = append(b.plan.Changes, c)
 	return nil
+}
+
+// notesOf tells the keys of the notes that hold the text of a chat, the one to
+// show first in front.
+func (p *Plan) notesOf(c *Chat) []string {
+	switch {
+	case c == nil:
+		return nil
+	case c.Service == photos:
+		return []string{"photos:" + c.ID}
+	case c.Private():
+		return p.parts[p.talkOf[c.Key()]]
+	}
+	return []string{c.Key()}
 }
