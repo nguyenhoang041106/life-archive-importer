@@ -25,3 +25,9 @@ func TestASecondPlanIsTheSameAsAFreshOne(t *testing.T) {
 		want(t, plan(memo), fresh)
 	}
 }
+
+func TestAChatThatTemplaterWouldRunIsPointedOut(t *testing.T) {
+	v := newVault(t)
+	p := v.plan(talk("a", "A", "2026-01-01 01:00", "```\n<% tp.x %>\n```"), talk("b", "B", "2026-01-02 01:00", "<% tp.x %>"))
+	want(t, []bool{p.Rows[0].Commands, p.Rows[1].Commands}, []bool{true, false})
+}

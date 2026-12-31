@@ -82,7 +82,8 @@ type Row struct {
 	Short    bool     `json:"short"`
 	Secrets  int      `json:"secrets"`
 	Unknown  string   `json:"unknown"`
-	Copy     string   `json:"copy"` // title of the chat that this one repeats
+	Commands bool     `json:"commands"` // its code holds commands for the Templater plugin
+	Copy     string   `json:"copy"`     // title of the chat that this one repeats
 }
 
 // Change is one file to write or, when Remove is set, to take away.
@@ -173,7 +174,7 @@ func MakePlan(root, names string, chats []*Chat, o Options) (*Plan, error) {
 	}
 	for _, c := range chats {
 		key, w := c.Key(), b.memo[c]
-		row := Row{Key: key, Service: c.Service, Day: b.day(c.Started), Messages: len(c.Messages), Unknown: counts(c.Unknown), Copy: titles[c.Twin]}
+		row := Row{Key: key, Service: c.Service, Day: b.day(c.Started), Messages: len(c.Messages), Unknown: counts(c.Unknown), Commands: w.commands, Copy: titles[c.Twin]}
 		if o.HideSecrets {
 			row.Secrets = w.secrets
 			row.Copy, _ = noSecrets(row.Copy)

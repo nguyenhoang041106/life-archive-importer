@@ -12,6 +12,7 @@ import (
 type work struct {
 	chat                *Chat // without secrets, when they are to be hidden
 	secrets             int
+	commands            bool // see Row
 	topics              []string
 	short               string // the whole chat, when it is short
 	messages, documents string // the parts of a long chat's note
@@ -77,5 +78,6 @@ func (b *builder) do(c *Chat) *work {
 	}
 	// Also for a short chat, which may have a note from an earlier import.
 	w.messages, w.documents = b.messages(c, false), documents(c)
+	w.commands = strings.Contains(w.messages+w.documents, "<%")
 	return w
 }

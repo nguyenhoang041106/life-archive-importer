@@ -79,6 +79,8 @@ func firstWords(s string, n int) string {
 
 var reserved = regexp.MustCompile(`(?i)^(con|prn|aux|nul|conin\$|conout\$|com[0-9¹²³]|lpt[0-9¹²³])(\..*)?$`)
 
+var maths = regexp.MustCompile("[`]|\\$([^0-9]|$)")
+
 // fileName turns a title into a name that Windows, Obsidian links and Git all
 // accept.
 func fileName(title string) string {
@@ -93,6 +95,7 @@ func fileName(title string) string {
 		}
 		return r
 	}, clean(title))
+	s = maths.ReplaceAllString(s, "$1") // code and maths marks would break a link
 	s = strings.Join(strings.Fields(s), " ")
 	if r := []rune(s); len(r) > 60 {
 		s = strings.TrimSuffix(cut(s, 60), "…")

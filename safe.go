@@ -70,6 +70,7 @@ var (
 	webAddress = regexp.MustCompile(`^https?://[^\s<>"'()\[\]{}|\x60\\*]+`)
 	autolink   = regexp.MustCompile(`^<https?://[^\s<>]+>`)
 	goodTarget = regexp.MustCompile(`^[ \t]*<?(?:https?://|mailto:)`)
+	blockName  = regexp.MustCompile(`^\^[\pL\d-]+[ \t]*$`)
 	tagged     = regexp.MustCompile(`^#[\pL\pN\pM\pS_/-]*[^\s\d#!"$%&'()*+,.:;<=>?@^\x60{|}~\[\]\\]`)
 )
 
@@ -341,6 +342,10 @@ func (w *writer) text(s string, part bool) string {
 		case strings.HasPrefix(rest, "](") && !goodTarget.MatchString(rest[2:]),
 			strings.HasPrefix(rest, "]:") && !goodTarget.MatchString(rest[2:]):
 			take(`\]`, 1)
+		case strings.HasPrefix(rest, "<%"):
+			take(`<\%`, 2)
+		case r == '^' && (prev == ' ' || prev == '\t') && blockName.MatchString(rest):
+			take(`\^`, 1)
 		case r == '<':
 			if m := autolink.FindString(rest); m != "" {
 				take(m, len(m))
@@ -377,10 +382,12 @@ func between(s, open, end string) (string, bool) {
 // inline makes one line of plain text out of anything, for titles and lists.
 func inline(s string) string {
 	var b strings.Builder
+	before := ' '
 	for _, r := range strings.Join(strings.Fields(clean(s)), " ") {
-		if strings.ContainsRune("\\`*_[]#|$%~=", r) || r == '<' {
+		if strings.ContainsRune("\\`*_[]#|$%~=<^", r) || r == ':' && before == ':' {
 			b.WriteByte('\\')
 		}
+		before = r
 		b.WriteRune(r)
 	}
 	return b.String()

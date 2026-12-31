@@ -170,6 +170,7 @@ func TestFileNames(t *testing.T) {
 		"con":                             "con note",
 		"  .. ":                           "Untitled",
 		"Thie\u0302\u0301t bị\u202e điện": "Thiết bị điện",
+		"the `ls` $x$ for $5":             "the ls x for $5",
 		"a|b^c\nd":                        "a b c d",
 	} {
 		want(t, fileName(in), out)

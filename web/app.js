@@ -30,7 +30,7 @@ async function busy(what, where) {
   try {
     return await what();
   } catch (e) {
-    error.textContent = e.message;
+    error.textContent = e.message[0].toUpperCase() + e.message.slice(1);
     error.scrollIntoView({ block: "nearest" });
   } finally {
     clearInterval(timer);
@@ -151,6 +151,8 @@ function notices(v) {
   if (v.Aside) out.push(`Edited by you, so not updated: ${v.Aside.join(", ")}`);
   const strange = v.Rows.filter(r => r.unknown).length;
   if (strange) out.push(`${count(strange, "chat")} with parts of a kind this program does not know. Their notes say which.`);
+  const commands = v.Rows.filter(r => r.commands).length;
+  if (commands) out.push(`${count(commands, "chat")} with code that the Obsidian plugin Templater would run. If you use Templater, turn off “Trigger Templater on new file creation” before you add the notes.`);
   const secrets = v.Rows.reduce((n, r) => n + r.secrets, 0);
   if (secrets) out.push(`${count(secrets, "password, key or card number", "passwords, keys or card numbers")} taken out.`);
   return out;
@@ -168,7 +170,7 @@ function take(v) {
   $("#notices").hidden = !notes.length;
   $("#notices summary").textContent = `What was left out or needs a look (${notes.length})`;
   $("#notices ul").replaceChildren(...notes.map(t => el("li", { textContent: t })));
-  if (first) $("#notices").open = v.InsideOf || !!v.Aside || v.Files.some(f => f.Problem);
+  if (first) $("#notices").open = v.InsideOf || !!v.Aside || v.Rows.some(r => r.commands) || v.Files.some(f => f.Problem);
   $("#target").textContent = (v.Example ? "Made-up examples. " : "") + `To ${v.Target}` +
     (v.VaultNotes ? `. ${count(v.VaultNotes, "note")} in your vault checked for equal names.` : "");
   $("#write").textContent = total ? `Write ${count(total, "note")}` : "Nothing to write";
@@ -189,7 +191,7 @@ function shown() {
 function item(r) {
   const box = el("input", { type: "checkbox", checked: r.take, ariaLabel: "Take " + r.title });
   const about = [r.day || "no date", r.service, count(r.messages, "message"), states[r.state] || r.state];
-  if (r.copy) about[3] += `: ${r.copy}`;
+  if (r.copy) about[3] = (r.state === "copy" ? "" : about[3] + " · ") + `${states.copy}: ${r.copy}`;
   if (r.short && r.take) about.push("short, stays in the month note");
   const open = el("button", { type: "button" }, el("b", { textContent: r.title }), el("span", { textContent: about.join(" · ") }));
   if (r.topics?.length) open.append(el("span", { textContent: "Topics: " + r.topics.join(", ") }));

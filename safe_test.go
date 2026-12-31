@@ -17,6 +17,8 @@ func TestSafeMarkdown(t *testing.T) {
 		{"other links", "[f](sandbox:/mnt/x.csv) [n](Note.md) [w](https://a.org)", `[f\](sandbox:/mnt/x.csv) [n\](Note.md) [w](https://a.org)`},
 		{"comments", "100%% sure", `100\%\% sure`},
 		{"fields", "due:: today std::cout", `due:\: today std::cout`},
+		{"block names", "a ^b-1\nx^2 ^_^ a ^b c", `a \^b-1` + "\nx^2 ^_^ a ^b c"},
+		{"Templater", "<% tp.x %> <%* y %>\n`<% z %>`", `<\% tp.x %> <\%* y %>` + "\n`<% z %>`"},
 		{"tasks", "- [ ] a\n1. [x] b", "- \\[ ] a\n1. \\[x] b"},
 		{"rules", "text\n---\nmore\n===", "text\n***\nmore\n\\==="},
 		{"code", "```python\nx = [[1]] #a\n```\n`[[a]] #b`", "```python\nx = [[1]] #a\n```\n`[[a]] #b`"},
@@ -39,6 +41,7 @@ func TestSafeMarkdown(t *testing.T) {
 }
 
 func TestInline(t *testing.T) {
+	want(t, inline("due:: a::b <% c %> d ^e"), `due:\: a:\:b \<\% c \%> d \^e`)
 	want(t, inline(" a [[b]] #c *d*\n`e` <f> 5_g|h "), `a \[\[b\]\] \#c \*d\* `+"\\`e\\`"+` \<f> 5\_g\|h`)
 }
 
