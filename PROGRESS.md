@@ -70,9 +70,24 @@ counted in the preview.
 - The first screen reads the whole export into memory. 3,000 made-up chats
   (100 MB) took 7 seconds and 600 MB on a 4-core machine.
 - Undo keeps the last five imports.
-
 - 350,000 made-up messages (220 MB ZIP) took 7 seconds to read and 1.3 GB of
   memory. 12,000 photos took under a second, and 2 seconds to copy.
 - Photos are compared by contents only. Two sizes of one picture count as two.
 
-@@TESTED@@
+## Tested for version 1.0.0
+
+- Go tests, also with the race check; Windows build and vet from Linux.
+- Thousands of spoiled exports and ZIPs, and 200,000 damaged picture headers: no
+  crash, no unsafe name, exact undo.
+- Every screen in Chromium, light, dark and narrow, with made-up exports. The guide too.
+- Import into a made-up vault with backup, then undo: the vault was as before.
+- Archives of 0.1.0 and 0.2.0 taken further by 1.0.0, then undone.
+- Vault test lab 0.2.0 and 1.0.0, all situations, several seeds: no damage. Notes
+  saved by hand while an import ran were all kept. It marks two things as "Look", both
+  expected: after a stop half way there are unfinished files until undo is pressed,
+  and notes you wrote in stay after undo although notes they link to are gone.
+- Not tested: real exports, Windows, Obsidian.
+
+## If work goes on
+
+- Look first at whatever a try with a real export or on Windows brings up.

@@ -141,10 +141,11 @@ You have no history of this project, so this is what matters:
 - The folder "Private" holds other people's words. Do not quote from it, move it or
   put it anywhere else unless the user asks for exactly that.
 - upgrade-rules.json says what the program may change in a vault, for the vault test
-  lab. In made-up vaults of three kinds, up to 5,400 notes, the lab found nothing
-  unexpected after an import, after a second one and after undo.
+  lab. Version 1.0.0 of the lab tried this program on made-up vaults with up to 21,000
+  files and found no damage, also when notes were edited or the program was stopped
+  during an import.
 - "Source code/PROGRESS.md" has the state of the work, what could not be
-  confirmed, and the next steps.
+  confirmed, and what was tested.
 - Things worth settling with them: the name and place of the archive folder, the
   topics, whether photos are copied or linked, whether "Private" belongs in a vault
   that is synced or backed up online, whether the index note should link to "Life archive home", and
